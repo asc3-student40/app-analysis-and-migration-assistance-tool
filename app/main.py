@@ -1,8 +1,11 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException, Query, Response
 
 from app.config import settings
 from app.extraction.hybrid import extract_tech_stack_hybrid
 from app.github.service import fetch_repo_readmes_for_org, fetch_repo_readmes_for_team
+from app.logging.runtime_logger import get_current_log_file, init_runtime_logging, shutdown_runtime_logging
 from app.models.schema import RepoTechStack, RepoTechStackResponse, TechItem
 from app.pipeline.app_cloud_readiness_orchestrator import run_app_cloud_readiness
 from app.pipeline.parallel_assessment_orchestrator import run_parallel_assessment_via_mcp
@@ -10,12 +13,26 @@ from app.pipeline.repository_analysis_orchestrator import run_repository_analysi
 from app.pipeline.tech_query_orchestrator import run_tech_query
 
 
-app = FastAPI(title="GitHub Tech Stack Extractor")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_runtime_logging()
+    try:
+        yield
+    finally:
+        shutdown_runtime_logging()
+
+
+app = FastAPI(title="GitHub Tech Stack Extractor", lifespan=lifespan)
 
 
 @app.get("/")
 def health() -> dict:
-    return {"status": "ok", "message": "GitHub tech stack extractor is running."}
+    return {
+        "status": "ok",
+        "message": "GitHub tech stack extractor is running.",
+        "log_file": get_current_log_file(),
+    }
 
 
 @app.get("/analyze/{team_name:path}")

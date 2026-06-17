@@ -11,7 +11,7 @@ class FakeResponses:
 
     def create(self, **kwargs):
         self.calls.append(kwargs)
-        output_text = self.outputs.pop(0)
+        output_text = self.outputs.pop(0) if self.outputs else ""
         return type("Response", (), {"output_text": output_text})()
 
 
@@ -38,7 +38,13 @@ VALID_ARCHITECTURE_JSON = """
 
 
 def test_agent_calls_openai_with_structured_prompt() -> None:
-    client = FakeClient([VALID_ARCHITECTURE_JSON])
+    client = FakeClient(
+        [
+            '{"thought":"Need architecture synthesis","action":"synthesize_architecture","input":{}}',
+            VALID_ARCHITECTURE_JSON,
+            '{"thought":"Synthesis complete","action":"final_answer","input":{}}',
+        ]
+    )
     agent = RepositoryAnalysisAgent(client=client)
 
     result = agent.generate_architecture_document(
@@ -46,28 +52,37 @@ def test_agent_calls_openai_with_structured_prompt() -> None:
         ["# Ride service"],
     )
 
-    call = client.responses.calls[0]
+    decision_call = client.responses.calls[0]
+    synth_call = client.responses.calls[1]
     assert isinstance(result, ArchitectureDoc)
     assert result.app_name == "ride-sharing-app"
-    assert call["model"] == "gpt-4.1-mini"
-    assert call["temperature"] == 0
-    assert call["input"][0] == {"role": "system", "content": SYSTEM_PROMPT}
-    assert "Structured tech stack JSON" in call["input"][1]["content"]
-    assert "# Ride service" in call["input"][1]["content"]
+    assert decision_call["model"] == "gpt-4.1-mini"
+    assert decision_call["temperature"] == 0
+    assert decision_call["input"][0] == {"role": "system", "content": SYSTEM_PROMPT}
+    assert synth_call["model"] == "gpt-4.1-mini"
+    assert "Structured tech stack JSON" in synth_call["input"][1]["content"]
+    assert "# Ride service" in synth_call["input"][1]["content"]
 
 
 def test_agent_raises_when_generation_returns_empty_output() -> None:
-    agent = RepositoryAnalysisAgent(client=FakeClient(["", ""]))
+    agent = RepositoryAnalysisAgent(client=FakeClient(["", "", "", "", "", ""]))
 
-    with pytest.raises(RuntimeError, match="no structured output"):
+    with pytest.raises(RuntimeError, match="did not converge"):
         agent.generate_architecture_document({"team": "example/team"}, ["docs"])
 
 
 def test_agent_retries_once_when_output_is_not_valid_json() -> None:
-    client = FakeClient(["not-json", VALID_ARCHITECTURE_JSON])
+    client = FakeClient(
+        [
+            '{"thought":"Need architecture synthesis","action":"synthesize_architecture","input":{}}',
+            "not-json",
+            VALID_ARCHITECTURE_JSON,
+            '{"thought":"Done","action":"final_answer","input":{}}',
+        ]
+    )
     agent = RepositoryAnalysisAgent(client=client)
 
     result = agent.generate_architecture_document({"team": "example/team"}, ["docs"])
 
     assert result.app_name == "ride-sharing-app"
-    assert len(client.responses.calls) == 2
+    assert len(client.responses.calls) == 4

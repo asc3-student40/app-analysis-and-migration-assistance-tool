@@ -10,7 +10,10 @@ def test_health_endpoint() -> None:
     response = client.get("/")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "message": "GitHub tech stack extractor is running."}
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert payload["message"] == "GitHub tech stack extractor is running."
+    assert "log_file" in payload
 
 
 def test_techstack_endpoint_for_team_slug_uses_env_org_and_extractor(monkeypatch) -> None:

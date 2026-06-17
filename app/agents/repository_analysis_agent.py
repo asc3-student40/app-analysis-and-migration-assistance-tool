@@ -3,12 +3,39 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import ValidationError
 
+from app.agents.llm_execution import LLMToolExecutionLoop, make_trace_logger
 from app.config import settings
+from app.mcp.tool_registry import ToolRegistry
 from app.models.schema import ArchitectureDoc
 from app.tools.analysis_tools import prepare_agent_input
 
 
-SYSTEM_PROMPT = """You are a software architect.
+SYSTEM_PROMPT = """You are an AI agent with access to tools.
+
+At each step:
+- Analyze the current state
+- Decide the next best action
+- Choose ONE tool to call
+- Provide input for that tool
+
+Available tools are provided in the user message.
+
+Return JSON:
+{
+    "thought": "...",
+    "action": "...",
+    "input": {...}
+}
+
+Rules:
+- Always think before acting
+- Do not skip steps
+- Use tools when necessary
+- Only respond with valid JSON
+- Use 'final_answer' when complete"""
+
+
+ARCHITECTURE_SYNTHESIS_PROMPT = """You are a software architect.
 
 You are given:
 1. Structured tech stack JSON
@@ -59,40 +86,77 @@ Rules:
 
 
 class RepositoryAnalysisAgent:
-    def __init__(self, model: str = "gpt-4.1-mini", client: Optional[Any] = None) -> None:
+    def __init__(self, model: str = "gpt-4.1-mini", client: Optional[Any] = None, request_id: str | None = None) -> None:
         self.model = model
         self.client = client
+        self.request_id = request_id
 
     def generate_architecture_document(self, tech_stack: Dict[str, Any], docs: List[str]) -> ArchitectureDoc:
+        logger = make_trace_logger("repository_analysis", self.request_id)
+        logger("[agent-mode] mode=llm_orchestrated")
         agent_input = prepare_agent_input(tech_stack, docs)
         client = self.client or self._create_client()
+        tool_registry = ToolRegistry()
+        tool_registry.register("synthesize_architecture", lambda _: self._synthesize_architecture_payload(client, agent_input))
 
-        last_error: Exception | None = None
-        for attempt in range(2):
-            try:
-                response = client.responses.create(
-                    model=self.model,
-                    input=[
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": self._format_user_input(agent_input)},
-                    ],
-                    temperature=0,
-                    max_output_tokens=2500,
-                )
+        loop = LLMToolExecutionLoop(
+            model=self.model,
+            client=client,
+            system_prompt=SYSTEM_PROMPT,
+            available_tools=tool_registry.names(),
+            max_steps=6,
+            logger=logger,
+        )
 
-                output_text = (getattr(response, "output_text", None) or "").strip()
-                if not output_text:
-                    raise RuntimeError("OpenAI returned no structured output.")
+        state: dict[str, Any] = {
+            "agent_input": agent_input,
+            "architecture_payload": None,
+            "history": [],
+        }
 
-                return self._parse_architecture_document(output_text)
-            except (ValidationError, json.JSONDecodeError, RuntimeError) as exc:
-                last_error = exc
-                if attempt == 1:
-                    break
-            except Exception as exc:
-                raise RuntimeError(f"Repository architecture analysis failed: {exc}") from exc
+        def dispatch_tool(action: str, action_input: dict[str, Any], current_state: dict[str, Any]) -> Any:
+            _ = action_input
+            payload = tool_registry.invoke(action, current_state)
+            current_state["architecture_payload"] = payload
+            return {"result": "synthesized", "keys": sorted(payload.keys())}
 
-        raise RuntimeError(f"Repository architecture analysis failed: {last_error}")
+        def finalize(current_state: dict[str, Any]) -> ArchitectureDoc:
+            payload = current_state.get("architecture_payload")
+            if not isinstance(payload, dict):
+                raise RuntimeError("Repository architecture analysis failed: missing synthesized architecture payload.")
+            return ArchitectureDoc.model_validate(payload)
+
+        def fallback(_: dict[str, Any]) -> ArchitectureDoc:
+            raise RuntimeError("Repository architecture analysis failed: LLM orchestration did not converge.")
+
+        def user_prompt_builder(current_state: dict[str, Any], available_tools: list[str]) -> str:
+            return json.dumps(
+                {
+                    "goal": "Produce a validated architecture payload.",
+                    "available_tools": available_tools,
+                    "state": {
+                        "has_architecture_payload": isinstance(current_state.get("architecture_payload"), dict),
+                        "history": current_state.get("history", []),
+                        "tech_stack": current_state["agent_input"]["tech_stack"],
+                        "documentation_preview": current_state["agent_input"]["documentation"][:1200],
+                    },
+                    "completion_rule": "Use final_answer only after synthesize_architecture has been called and payload exists.",
+                },
+                ensure_ascii=True,
+            )
+
+        try:
+            return loop.run(
+                state=state,
+                dispatch_tool=dispatch_tool,
+                finalize=finalize,
+                fallback=fallback,
+                user_prompt_builder=user_prompt_builder,
+            )
+        except ValidationError as exc:
+            raise RuntimeError(f"Repository architecture analysis failed: {exc}") from exc
+        except Exception as exc:
+            raise RuntimeError(f"Repository architecture analysis failed: {exc}") from exc
 
     @staticmethod
     def _parse_architecture_document(output_text: str) -> ArchitectureDoc:
@@ -104,8 +168,36 @@ class RepositoryAnalysisAgent:
         payload = json.loads(cleaned)
         return ArchitectureDoc.model_validate(payload)
 
+    def _synthesize_architecture_payload(self, client: Any, agent_input: Dict[str, Any]) -> Dict[str, Any]:
+        last_error: Exception | None = None
+        for attempt in range(2):
+            try:
+                response = client.responses.create(
+                    model=self.model,
+                    input=[
+                        {"role": "system", "content": ARCHITECTURE_SYNTHESIS_PROMPT},
+                        {"role": "user", "content": self._format_user_input(agent_input)},
+                    ],
+                    temperature=0,
+                    max_output_tokens=2500,
+                )
+
+                output_text = (getattr(response, "output_text", None) or "").strip()
+                if not output_text:
+                    raise RuntimeError("OpenAI returned no structured output.")
+
+                return self._parse_architecture_document(output_text).model_dump()
+            except (ValidationError, json.JSONDecodeError, RuntimeError) as exc:
+                last_error = exc
+                if attempt == 1:
+                    break
+
+        raise RuntimeError(f"OpenAI architecture synthesis failed: {last_error}")
+
     def _create_client(self) -> Any:
         if not settings.OPENAI_API_KEY:
+            logger = make_trace_logger("repository_analysis", self.request_id)
+            logger("[agent-mode] mode=blocked reason=missing_openai_api_key")
             raise RuntimeError("OPENAI_API_KEY is required for repository architecture analysis.")
 
         try:

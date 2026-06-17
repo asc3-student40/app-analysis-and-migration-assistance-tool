@@ -1,9 +1,11 @@
 import json
 
+from app import config
 from app.pipeline.tech_query_orchestrator import run_tech_query
 
 
-def test_run_tech_query_returns_expected_evaluation(tmp_path) -> None:
+def test_run_tech_query_returns_expected_evaluation(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(config.settings, "OPENAI_API_KEY", "")
     policy_path = tmp_path / "policy.json"
     policy_path.write_text(
         json.dumps(

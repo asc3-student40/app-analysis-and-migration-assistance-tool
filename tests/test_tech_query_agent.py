@@ -91,7 +91,16 @@ def test_structured_parse_path_produces_same_recommendation(monkeypatch) -> None
     monkeypatch.setattr("app.agents.tech_query_agent.settings.OPENAI_API_KEY", "test-key")
     agent = _build_agent()
     agent.enable_llm_parse = True
-    agent.client = _FakeClient(['{"intent":"tech_version_check","tech_name":"Java","version":"17"}'])
+    agent.client = _FakeClient(
+        [
+            '{"intent":"tech_version_check","tech_name":"Java","version":"17"}',
+            '{"thought":"Check support","action":"check_tech_support","input":{"tech_name":"Java"}}',
+            '{"thought":"Get minimum","action":"get_minimum_version","input":{"tech_name":"Java"}}',
+            '{"thought":"Compare","action":"compare_versions","input":{"queried_version":"17","required_version":"21"}}',
+            '{"thought":"Generate recommendation","action":"generate_recommendation","input":{}}',
+            '{"thought":"Done","action":"final_answer","input":{}}',
+        ]
+    )
 
     result = agent.run("Can Java 17 move to cloud?", POLICY)
 
@@ -102,13 +111,22 @@ def test_structured_parse_retries_once_then_succeeds(monkeypatch) -> None:
     monkeypatch.setattr("app.agents.tech_query_agent.settings.OPENAI_API_KEY", "test-key")
     agent = _build_agent()
     agent.enable_llm_parse = True
-    fake_client = _FakeClient(["not-json", '{"intent":"tech_only_check","tech_name":"Spring Boot","version":null}'])
+    fake_client = _FakeClient(
+        [
+            "not-json",
+            '{"intent":"tech_only_check","tech_name":"Spring Boot","version":null}',
+            '{"thought":"Check support","action":"check_tech_support","input":{"tech_name":"Spring Boot"}}',
+            '{"thought":"Get minimum","action":"get_minimum_version","input":{"tech_name":"Spring Boot"}}',
+            '{"thought":"Generate recommendation","action":"generate_recommendation","input":{}}',
+            '{"thought":"Done","action":"final_answer","input":{}}',
+        ]
+    )
     agent.client = fake_client
 
     result = agent.run("spring boot", POLICY)
 
     assert result == "✅ Supported: Spring Boot is supported. Recommended version: 3.3+"
-    assert len(fake_client.responses.calls) == 2
+    assert len(fake_client.responses.calls) == 6
 
 
 def test_structured_parse_fallbacks_to_deterministic_on_repeated_failure(monkeypatch) -> None:
@@ -120,3 +138,22 @@ def test_structured_parse_fallbacks_to_deterministic_on_repeated_failure(monkeyp
     result = agent.run("Java 17", POLICY)
 
     assert result == "⚠️ Upgrade Required: Upgrade Java to version 21 for cloud readiness"
+
+
+def test_orchestrated_query_logs_steps(monkeypatch, capsys) -> None:
+    monkeypatch.setattr("app.agents.tech_query_agent.settings.OPENAI_API_KEY", "test-key")
+    agent = _build_agent()
+    agent.enable_llm_parse = True
+    agent.client = _FakeClient(
+        [
+            '{"intent":"tech_version_check","tech_name":"Java","version":"17"}',
+            '{"thought":"Check support","action":"check_tech_support","input":{"tech_name":"Java"}}',
+            '{"thought":"Finish","action":"final_answer","input":{}}',
+        ]
+    )
+
+    result = agent.run("Java 17", POLICY)
+
+    captured = capsys.readouterr()
+    assert "Upgrade Required" in result
+    assert "[agent-step=1] action=check_tech_support" in captured.out

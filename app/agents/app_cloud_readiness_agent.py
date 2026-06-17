@@ -3,6 +3,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.agents.llm_execution import make_trace_logger
 from app.config import settings
 from app.mcp.tool_registry import ToolRegistry
 from app.models.schema import AppCloudReadinessResponse, CloudReadinessSummary, RepoEvaluation, TechEvaluation
@@ -24,12 +25,27 @@ SUMMARY_PROMPT = (
 
 
 class AppCloudReadinessAgent:
-    def __init__(self, tool_registry: ToolRegistry, model: str = "gpt-4.1-mini", client: Any | None = None) -> None:
+    def __init__(
+        self,
+        tool_registry: ToolRegistry,
+        model: str = "gpt-4.1-mini",
+        client: Any | None = None,
+        enable_orchestration: bool = False,
+        request_id: str | None = None,
+    ) -> None:
         self.tool_registry = tool_registry
         self.model = model
         self.client = client
+        self.enable_orchestration = enable_orchestration
+        self.request_id = request_id
 
     def evaluate_app(self, app_name: str, tech_stack: dict[str, Any], policy: dict[str, Any]) -> dict[str, Any]:
+        logger = make_trace_logger("cloud_readiness", self.request_id)
+        logger(
+            "[agent-mode] compare_mode=policy_json_deterministic "
+            f"llm_summary={'enabled' if bool(settings.OPENAI_API_KEY) else 'disabled'}"
+        )
+
         repos_input = tech_stack.get("results")
         if not isinstance(repos_input, list):
             raise ValueError("Tech stack payload must include a 'results' array")
@@ -59,61 +75,14 @@ class AppCloudReadinessAgent:
                 if not isinstance(current_version, str) or not current_version.strip():
                     current_version = None
 
-                support_status = self.tool_registry.invoke("check_tech_support", policy, normalized_name)
-
-                if support_status == "unsupported":
-                    reason = self.tool_registry.invoke("get_unsupported_reason", policy, normalized_name)
-                    recommendation = self.tool_registry.invoke(
-                        "generate_recommendation",
-                        {"status": "unsupported", "tech_name": normalized_name, "reason": reason},
-                    )
-                    status = "UNSUPPORTED"
-                    required_version = None
-                elif support_status == "unknown":
-                    recommendation = self.tool_registry.invoke(
-                        "generate_recommendation",
-                        {"status": "unknown", "tech_name": normalized_name},
-                    )
-                    status = "UNKNOWN"
-                    required_version = None
-                else:
-                    required_version = self.tool_registry.invoke("get_minimum_version", policy, normalized_name)
-                    comparison = self.tool_registry.invoke(
-                        "compare_versions",
-                        current_version or "",
-                        required_version or "",
-                    )
-
-                    if comparison == "pass":
-                        status = "PASS"
-                        recommendation = self.tool_registry.invoke(
-                            "generate_recommendation",
-                            {
-                                "status": "supported-pass",
-                                "tech_name": normalized_name,
-                                "queried_version": current_version or required_version,
-                            },
-                        )
-                    else:
-                        status = "UPGRADE_REQUIRED"
-                        recommendation = self.tool_registry.invoke(
-                            "generate_recommendation",
-                            {
-                                "status": "supported-upgrade",
-                                "tech_name": normalized_name,
-                                "required_version": required_version,
-                            },
-                        )
-
-                evaluations.append(
-                    TechEvaluation(
-                        tech=normalized_name,
-                        current_version=current_version,
-                        required_version=required_version,
-                        status=status,
-                        recommendation=recommendation,
-                    )
+                evaluation = self._evaluate_tech_deterministic(
+                    policy=policy,
+                    tech_name=normalized_name,
+                    current_version=current_version,
                 )
+                status = evaluation.status
+
+                evaluations.append(evaluation)
                 all_statuses.append(status)
 
             repos_output.append(RepoEvaluation(repo_name=repo_name, tech_evaluation=evaluations))
@@ -133,6 +102,78 @@ class AppCloudReadinessAgent:
         )
 
         return response.model_dump()
+
+    def _evaluate_tech_deterministic(
+        self,
+        *,
+        policy: dict[str, Any],
+        tech_name: str,
+        current_version: str | None,
+    ) -> TechEvaluation:
+        support_status = self.tool_registry.invoke("check_tech_support", policy, tech_name)
+
+        if support_status == "unsupported":
+            reason = self.tool_registry.invoke("get_unsupported_reason", policy, tech_name)
+            recommendation = self.tool_registry.invoke(
+                "generate_recommendation",
+                {"status": "unsupported", "tech_name": tech_name, "reason": reason},
+            )
+            return TechEvaluation(
+                tech=tech_name,
+                current_version=current_version,
+                required_version=None,
+                status="UNSUPPORTED",
+                recommendation=recommendation,
+            )
+
+        if support_status == "unknown":
+            recommendation = self.tool_registry.invoke(
+                "generate_recommendation",
+                {"status": "unknown", "tech_name": tech_name},
+            )
+            return TechEvaluation(
+                tech=tech_name,
+                current_version=current_version,
+                required_version=None,
+                status="UNKNOWN",
+                recommendation=recommendation,
+            )
+
+        required_version = self.tool_registry.invoke("get_minimum_version", policy, tech_name)
+        comparison = self.tool_registry.invoke("compare_versions", current_version or "", required_version or "")
+
+        if comparison == "pass":
+            recommendation = self.tool_registry.invoke(
+                "generate_recommendation",
+                {
+                    "status": "supported-pass",
+                    "tech_name": tech_name,
+                    "queried_version": current_version or required_version,
+                },
+            )
+            return TechEvaluation(
+                tech=tech_name,
+                current_version=current_version,
+                required_version=required_version,
+                status="PASS",
+                recommendation=recommendation,
+            )
+
+        recommendation = self.tool_registry.invoke(
+            "generate_recommendation",
+            {
+                "status": "supported-upgrade",
+                "tech_name": tech_name,
+                "required_version": required_version,
+            },
+        )
+        return TechEvaluation(
+            tech=tech_name,
+            current_version=current_version,
+            required_version=required_version,
+            status="UPGRADE_REQUIRED",
+            recommendation=recommendation,
+        )
 
     @staticmethod
     def _aggregate_status(statuses: list[str]) -> str:

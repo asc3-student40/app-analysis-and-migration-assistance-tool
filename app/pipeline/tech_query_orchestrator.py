@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from app.agents.tech_query_agent import TechQueryAgent
+from app.config import settings
 from app.mcp.tool_registry import ToolRegistry
 from app.tools.policy_tools import load_policy, list_supported_technologies, list_unsupported_technologies
 from app.tools.support_tools import (
@@ -15,7 +16,7 @@ from app.tools.support_tools import (
 DEFAULT_POLICY_PATH = Path(__file__).resolve().parents[1] / "mock_data" / "policies" / "cloud_requirements.json"
 
 
-def run_tech_query(user_query: str, policy_path: Path = DEFAULT_POLICY_PATH) -> str:
+def run_tech_query(user_query: str, policy_path: Path = DEFAULT_POLICY_PATH, request_id: str | None = None) -> str:
     """Run the full tech-query flow from natural language to final guidance.
 
     This orchestrator loads policy data, registers tools, and delegates query
@@ -51,5 +52,5 @@ def run_tech_query(user_query: str, policy_path: Path = DEFAULT_POLICY_PATH) -> 
     registry.register("list_unsupported_technologies", list_unsupported_technologies)
     registry.register("get_unsupported_reason", get_unsupported_reason)
 
-    agent = TechQueryAgent(registry)
+    agent = TechQueryAgent(registry, enable_llm_parse=bool(settings.OPENAI_API_KEY), request_id=request_id)
     return agent.run(user_query=user_query, policy=policy)

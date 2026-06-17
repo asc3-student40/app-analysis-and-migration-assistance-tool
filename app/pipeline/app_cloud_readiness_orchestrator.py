@@ -56,6 +56,7 @@ def run_app_cloud_readiness(
     agent: Optional[AppCloudReadinessAgent] = None,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
     policy_path: Path = DEFAULT_POLICY_PATH,
+    request_id: str | None = None,
 ) -> dict[str, Any]:
     tech_stack = load_live_tech_stack(team_name)
     mapped_team = str(tech_stack.get("team") or team_name)
@@ -70,7 +71,11 @@ def run_app_cloud_readiness(
     registry.register("generate_recommendation", generate_recommendation)
     registry.register("get_unsupported_reason", get_unsupported_reason)
 
-    readiness_agent = agent or AppCloudReadinessAgent(tool_registry=registry)
+    readiness_agent = agent or AppCloudReadinessAgent(
+        tool_registry=registry,
+        enable_orchestration=bool(settings.OPENAI_API_KEY),
+        request_id=request_id,
+    )
     result = readiness_agent.evaluate_app(app_name=app_name, tech_stack=tech_stack, policy=policy)
 
     if not isinstance(result, dict):

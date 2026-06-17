@@ -29,16 +29,89 @@ class AppMCPServer:
         self.registry = ToolRegistry()
         self._register_tools()
 
+    def _tool_check_tech_support(self, tech_name: str) -> str:
+        """Classify whether a technology is supported by policy.
+
+        Args:
+            tech_name: Technology name from user query or extracted stack.
+
+        Returns:
+            One of "supported", "unsupported", or "unknown".
+        """
+        return check_tech_support(self.policy, tech_name)
+
+    def _tool_get_minimum_version(self, tech_name: str) -> str | None:
+        """Return policy minimum version for a supported technology.
+
+        Args:
+            tech_name: Technology name to lookup.
+
+        Returns:
+            Minimum version string when configured, otherwise None.
+        """
+        return get_minimum_version(self.policy, tech_name)
+
+    def _tool_list_supported_technologies(self) -> list[dict[str, str | None]]:
+        """List all technologies eligible for cloud migration.
+
+        Returns:
+            A sorted list of items with name and optional min_version.
+        """
+        return list_supported_technologies(self.policy)
+
+    def _tool_list_unsupported_technologies(self) -> list[dict[str, str | None]]:
+        """List all technologies that are not eligible for cloud migration.
+
+        Returns:
+            A sorted list of items with name and optional reason.
+        """
+        return list_unsupported_technologies(self.policy)
+
+    def _tool_get_unsupported_reason(self, tech_name: str) -> str | None:
+        """Return policy reason for an unsupported technology.
+
+        Args:
+            tech_name: Technology name to lookup in unsupported policy list.
+
+        Returns:
+            Reason text when available, otherwise None.
+        """
+        return get_unsupported_reason(self.policy, tech_name)
+
+    def _tool_run_repository_analysis(self, team_name: str, request_id: str | None = None) -> str:
+        """Generate architecture analysis markdown for a team/app mapping.
+
+        Args:
+            team_name: Team slug or org/team path.
+            request_id: Optional request identifier for trace logs.
+
+        Returns:
+            Architecture markdown document.
+        """
+        return run_repository_analysis(team_name, request_id=request_id)
+
+    def _tool_run_app_cloud_readiness(self, team_name: str, request_id: str | None = None) -> dict[str, Any]:
+        """Evaluate cloud readiness for repositories resolved from a team query.
+
+        Args:
+            team_name: Team slug or org/team path.
+            request_id: Optional request identifier for trace logs.
+
+        Returns:
+            Structured cloud-readiness payload.
+        """
+        return run_app_cloud_readiness(team_name, request_id=request_id)
+
     def _register_tools(self) -> None:
-        self.registry.register("check_tech_support", lambda tech_name: check_tech_support(self.policy, tech_name))
-        self.registry.register("get_minimum_version", lambda tech_name: get_minimum_version(self.policy, tech_name))
+        self.registry.register("check_tech_support", self._tool_check_tech_support)
+        self.registry.register("get_minimum_version", self._tool_get_minimum_version)
         self.registry.register("compare_versions", compare_versions)
         self.registry.register("generate_recommendation", generate_recommendation)
-        self.registry.register("list_supported_technologies", lambda: list_supported_technologies(self.policy))
-        self.registry.register("list_unsupported_technologies", lambda: list_unsupported_technologies(self.policy))
-        self.registry.register("get_unsupported_reason", lambda tech_name: get_unsupported_reason(self.policy, tech_name))
-        self.registry.register("run_repository_analysis", lambda team_name: run_repository_analysis(team_name))
-        self.registry.register("run_app_cloud_readiness", lambda team_name: run_app_cloud_readiness(team_name))
+        self.registry.register("list_supported_technologies", self._tool_list_supported_technologies)
+        self.registry.register("list_unsupported_technologies", self._tool_list_unsupported_technologies)
+        self.registry.register("get_unsupported_reason", self._tool_get_unsupported_reason)
+        self.registry.register("run_repository_analysis", self._tool_run_repository_analysis)
+        self.registry.register("run_app_cloud_readiness", self._tool_run_app_cloud_readiness)
 
     def list_tools(self) -> list[str]:
         return self.registry.names()

@@ -32,8 +32,10 @@ def test_run_parallel_assessment_via_mcp_returns_both_outputs() -> None:
     payload = run_parallel_assessment_via_mcp("cloud-mins-demo/ride-sharing-app-team", server=server)
 
     assert payload["team_name"] == "cloud-mins-demo/ride-sharing-app-team"
+    assert payload["request_id"].startswith("assessment-")
     assert payload["architecture_analysis"] == "# Overview"
     assert payload["cloud_readiness"]["summary"]["overall_status"] == "UPGRADES_REQUIRED"
+    assert isinstance(payload["logs"], list)
     assert {name for name, _ in server.calls} == {"run_repository_analysis", "run_app_cloud_readiness"}
 
 

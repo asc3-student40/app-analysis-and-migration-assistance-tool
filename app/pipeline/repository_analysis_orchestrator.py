@@ -35,6 +35,7 @@ def run_repository_analysis(
     agent: Optional[RepositoryAnalysisAgent] = None,
     mock_data_root: Path = DEFAULT_MOCK_DATA_ROOT,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
+    request_id: str | None = None,
 ) -> str:
     tech_stack = load_tech_stack_json(team_name, mock_data_root=mock_data_root)
     mapped_team = str(tech_stack.get("team") or team_name)
@@ -42,7 +43,7 @@ def run_repository_analysis(
     docs_folder = mock_data_root / app_name / "docs"
     docs = load_markdown_files(docs_folder)
 
-    analysis_agent = agent or RepositoryAnalysisAgent()
+    analysis_agent = agent or RepositoryAnalysisAgent(request_id=request_id)
     architecture_doc = analysis_agent.generate_architecture_document(tech_stack, docs)
     markdown = render_architecture_markdown(architecture_doc)
 

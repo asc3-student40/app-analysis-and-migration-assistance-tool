@@ -68,3 +68,9 @@ class TechQueryParseResult(BaseModel):
     intent: Literal["tech_version_check", "tech_only_check", "list_supported", "list_unsupported"]
     tech_name: Optional[str] = None
     version: Optional[str] = None
+
+
+class AgentStepDecision(BaseModel):
+    thought: str
+    action: str
+    input: dict = Field(default_factory=dict)

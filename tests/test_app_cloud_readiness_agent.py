@@ -20,14 +20,14 @@ POLICY = {
 }
 
 
-def _build_agent() -> AppCloudReadinessAgent:
+def _build_agent(enable_orchestration: bool = False) -> AppCloudReadinessAgent:
     registry = ToolRegistry()
     registry.register("check_tech_support", check_tech_support)
     registry.register("get_minimum_version", get_minimum_version)
     registry.register("compare_versions", compare_versions)
     registry.register("generate_recommendation", generate_recommendation)
     registry.register("get_unsupported_reason", get_unsupported_reason)
-    return AppCloudReadinessAgent(tool_registry=registry)
+    return AppCloudReadinessAgent(tool_registry=registry, enable_orchestration=enable_orchestration)
 
 
 class _FakeResponses:
@@ -142,3 +142,25 @@ def test_summary_generation_falls_back_when_output_malformed(monkeypatch) -> Non
 
     assert result["summary"]["overall_status"] == "NOT_READY"
     assert result["summary"]["blockers"]
+
+
+def test_cloud_readiness_logs_policy_compare_mode(monkeypatch, capsys) -> None:
+    monkeypatch.setattr("app.agents.app_cloud_readiness_agent.settings.OPENAI_API_KEY", "test-key")
+    agent = _build_agent(enable_orchestration=True)
+    agent.client = _FakeClient(
+        [
+            '{"overall_status":"UPGRADES_REQUIRED","summary":"Upgrade Java.","blockers":[],"upgrades_required":["api:Java"],"modernization_recommendations":[]}',
+        ]
+    )
+
+    tech_stack = {
+        "team": "cloud-mins-demo/ride-sharing-app-team",
+        "results": [{"repo_name": "api", "tech_stack": [{"name": "Java", "version": "17"}]}],
+    }
+
+    result = agent.evaluate_app(app_name="ride-sharing-app", tech_stack=tech_stack, policy=POLICY)
+
+    captured = capsys.readouterr()
+    assert result["repos"][0]["tech_evaluation"][0]["status"] == "UPGRADE_REQUIRED"
+    assert "compare_mode=policy_json_deterministic" in captured.out
+    assert "[agent-step=" not in captured.out

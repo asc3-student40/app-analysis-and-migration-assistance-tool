@@ -1,34 +1,63 @@
-# User Stories — GitHub Tech Stack and Agentic Architecture Analysis App
+# User Stories - App Analysis and Migration Assistance Tool
 
-These user stories define the current scope of this project.
+This file reflects the implemented app behavior and keeps the backlog grouped into 5 sessions.
 
-## Current Implemented Stories
+## Session 1 - API Foundation and Runtime Lifecycle
 
-| ID | Role | Need | Acceptance Signal |
-|----|------|------|-------------------|
-| US-001 | Developer | Start from a clean and modular FastAPI project structure that supports both extraction and analysis workflows | App contains modular folders and files for API, config, GitHub client/service, extraction, tools, pipeline, and agents; root endpoint responds successfully |
-| US-002 | Developer | Fetch repositories and README content from GitHub to prepare extraction input for downstream analysis | Service can fetch org repos and per-repo README content with structured output and graceful handling of per-repo failures |
-| US-003 | User | Extract technologies from README files with versions where available, then use this structured output for architecture analysis | Hybrid extraction returns a list of items in the form `{ name, version }`, using rule-based extraction first and LLM fallback when needed |
-| US-004 | User | Generate architecture documentation through an agentic AI endpoint using team-driven mapping to mock app docs | Endpoint supports `GET /analyze/{team_name}` including slash-containing team names, derives app name by removing `-team`, loads `mock_data/{app_name}/docs`, and returns generated Markdown |
-| US-005 | User | Receive a clear architecture analysis with distinct representations for system structure and data flow | Generated document includes required sections plus an Architecture Diagram and a separate Data Flow representation, and is saved to `output/{app_name}_architecture.md` |
-| US-006 | User | Ask cloud-readiness questions in natural language for a specific technology or version | Endpoint supports `GET /tech-query?query=<user_input>` and returns concise human-readable guidance with status labels (`✅`, `⚠️`, `❌`, `❓`) |
-| US-006 | User | Ask cloud-readiness questions in natural language for a specific technology or version | Endpoint supports `GET /tech-query?query=<user_input>` and returns concise human-readable guidance with status labels (`✅`, `⚠️`, `❌`, `❓`) |
+| ID | Role | Need | Acceptance Criteria |
+|----|------|------|---------------------|
+| S1-US-01 | Platform Engineer | Run a single FastAPI service that exposes all app capabilities | `GET /` returns `status`, `message`, and active `log_file` |
+| S1-US-02 | Operator | Capture startup/shutdown and runtime logs for troubleshooting | Runtime logging initializes on app lifespan start, closes on shutdown, and writes to `logs/app_run_*.log` with retention control |
+| S1-US-03 | API Consumer | Receive consistent HTTP errors from orchestrators | Endpoints map validation/missing-resource/runtime failures to 400/404/502 with actionable error details |
 
-## OpenSpec Change Mapping
+## Session 2 - GitHub Ingestion and Tech Stack Extraction
 
-| Change | Summary | Stories Covered |
-|--------|---------|----------------|
-| bootstrap-fastapi-github-tech-stack-extractor | Initial project bootstrap with GitHub ingestion and baseline API | US-001, US-002 |
-| add-hybrid-version-aware-techstack-api | Version-aware hybrid extraction, schema updates, and team/org API behavior | US-003, US-004, US-005 |
-| add-repository-analysis-agent | Agentic AI repository architecture analysis, team-to-app mapping, orchestration pipeline, and analyze endpoint | US-001, US-003, US-004, US-005 |
-| add-interactive-tech-query-agent | Natural-language tech query agent, tool-registry orchestration, `/tech-query` endpoint, local MCP server, and VS Code MCP config | US-006, US-007 |
+| ID | Role | Need | Acceptance Criteria |
+|----|------|------|---------------------|
+| S2-US-01 | Developer | Pull repository README inputs from GitHub org/team sources | GitHub service supports org-wide and team-scoped repo lookup paths |
+| S2-US-02 | Developer | Extract normalized technologies and versions from README content | Hybrid extraction produces items in `{ name, version }` shape using rule-based + LLM-aware fallback logic |
+| S2-US-03 | API Consumer | View extracted stack per repository as structured response | `GET /techstack?team=...` returns `RepoTechStackResponse` with typed `team` and `results[]` |
 
-## Planned Sessions (Capped at 5)
+## Session 3 - Repository Architecture Analysis
 
-| Session | Goal | Candidate Deliverable |
-|--------|------|------------------------|
-| S1 | Expand tech-query edge-case handling | Additional tests for pass/unsupported/parse edge cases and endpoint 404/502 mapping |
-| S2 | Stabilize local runtime ergonomics | One-command local startup script to avoid duplicate uvicorn process/port drift |
-| S3 | Improve MCP server interoperability | Harden MCP request/response contract and add compatibility notes for VS Code clients |
-| S4 | Strengthen policy evolution workflow | Add policy validation checks and change-safe migration guidelines for policy schema updates |
-| S5 | Improve user-facing docs | Add root README quickstart for `/tech-query`, Swagger usage, and MCP setup troubleshooting |
+| ID | Role | Need | Acceptance Criteria |
+|----|------|------|---------------------|
+| S3-US-01 | Architect | Generate architecture analysis from tech stack + docs | `GET /analyze/{team_name}` runs repository analysis orchestrator and returns markdown |
+| S3-US-02 | Architect | Receive strongly typed architecture payload before rendering | Agent validates synthesized output with `ArchitectureDoc` Pydantic model |
+| S3-US-03 | Project Team | Persist architecture deliverable for review | Output markdown is saved to `output/{app_name}_architecture.md` |
+
+## Session 4 - Cloud Readiness and Policy Querying
+
+| ID | Role | Need | Acceptance Criteria |
+|----|------|------|---------------------|
+| S4-US-01 | Migration Lead | Evaluate app readiness against cloud policy | `GET /app-cloud-readiness/{team_name}` returns app-level summary and per-repo evaluations |
+| S4-US-02 | Migration Lead | Ensure readiness output is structured and validated | Response conforms to `AppCloudReadinessResponse` shape (`summary`, `repos`, `tech_evaluation`) |
+| S4-US-03 | Analyst | Ask natural-language policy questions and get direct guidance | `GET /tech-query?query=...` returns plain-text recommendation with support/upgrade/unsupported/unknown outcomes |
+
+## Session 5 - Agentic Orchestration, MCP Tooling, and Assessment
+
+| ID | Role | Need | Acceptance Criteria |
+|----|------|------|---------------------|
+| S5-US-01 | AI Engineer | Run tool-driven agent loops with observable step traces | Agents use LLM tool-execution loops and emit step/action logs with request IDs |
+| S5-US-02 | Integrator | Invoke policy and orchestrator tools through MCP-style interface | MCP server supports `list_tools`, `call_tool`, stdio mode, and tool argument validation |
+| S5-US-03 | Decision Maker | Get a single combined assessment view | `GET /assessment/{team_name}` runs architecture + cloud-readiness in parallel and returns merged payload with captured logs |
+
+## Pydantic Model Coverage Reference
+
+The app currently defines and uses these key models in runtime flows:
+
+- `RepoTechStackResponse`, `RepoTechStack`, `TechItem` for extraction responses.
+- `ArchitectureDoc` for architecture synthesis validation and rendering.
+- `TechEvaluation`, `RepoEvaluation`, `CloudReadinessSummary`, `AppCloudReadinessResponse` for cloud readiness outcomes.
+- `TechQueryParseResult`, `AgentStepDecision` for tool-oriented query and orchestration behavior.
+
+## Current Endpoint Coverage Map
+
+| Endpoint | Primary Story Coverage |
+|----------|------------------------|
+| `GET /` | S1-US-01, S1-US-02 |
+| `GET /techstack` | S2-US-01, S2-US-02, S2-US-03 |
+| `GET /analyze/{team_name}` | S3-US-01, S3-US-02, S3-US-03 |
+| `GET /tech-query` | S4-US-03, S5-US-01 |
+| `GET /app-cloud-readiness/{team_name}` | S4-US-01, S4-US-02 |
+| `GET /assessment/{team_name}` | S5-US-02, S5-US-03 |
