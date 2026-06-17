@@ -24,6 +24,8 @@ def test_mcp_server_exposes_required_tools(tmp_path) -> None:
         "generate_recommendation",
         "list_supported_technologies",
         "list_unsupported_technologies",
+        "run_repository_analysis",
+        "run_app_cloud_readiness",
     }
 
 

@@ -173,3 +173,40 @@ def test_app_cloud_readiness_endpoint_returns_400_for_invalid_payload(monkeypatc
 
     assert response.status_code == 400
     assert "results" in response.json()["detail"]
+
+
+def test_assessment_endpoint_returns_combined_payload(monkeypatch) -> None:
+    monkeypatch.setattr(
+        main,
+        "run_parallel_assessment_via_mcp",
+        lambda team_name: {
+            "team_name": team_name,
+            "architecture_analysis": "# Architecture",
+            "cloud_readiness": {
+                "app_name": "ride-sharing-app",
+                "overall_status": "READY",
+                "summary": "Cloud-ready.",
+                "repos": [],
+            },
+        },
+    )
+
+    response = client.get("/assessment/cloud-mins-demo/ride-sharing-app-team")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["team_name"] == "cloud-mins-demo/ride-sharing-app-team"
+    assert payload["architecture_analysis"] == "# Architecture"
+    assert payload["cloud_readiness"]["overall_status"] == "READY"
+
+
+def test_assessment_endpoint_returns_400_for_invalid_team(monkeypatch) -> None:
+    def raise_invalid(team_name: str) -> dict:
+        raise ValueError("Team name is required")
+
+    monkeypatch.setattr(main, "run_parallel_assessment_via_mcp", raise_invalid)
+
+    response = client.get("/assessment/ ")
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Team name is required"

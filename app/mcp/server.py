@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from app.mcp.tool_registry import ToolRegistry
+from app.pipeline.app_cloud_readiness_orchestrator import run_app_cloud_readiness
+from app.pipeline.repository_analysis_orchestrator import run_repository_analysis
 from app.tools.policy_tools import load_policy, list_supported_technologies, list_unsupported_technologies
 from app.tools.support_tools import (
     check_tech_support,
@@ -35,6 +37,8 @@ class AppMCPServer:
         self.registry.register("list_supported_technologies", lambda: list_supported_technologies(self.policy))
         self.registry.register("list_unsupported_technologies", lambda: list_unsupported_technologies(self.policy))
         self.registry.register("get_unsupported_reason", lambda tech_name: get_unsupported_reason(self.policy, tech_name))
+        self.registry.register("run_repository_analysis", lambda team_name: run_repository_analysis(team_name))
+        self.registry.register("run_app_cloud_readiness", lambda team_name: run_app_cloud_readiness(team_name))
 
     def list_tools(self) -> list[str]:
         return self.registry.names()

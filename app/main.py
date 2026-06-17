@@ -5,6 +5,7 @@ from app.extraction.hybrid import extract_tech_stack_hybrid
 from app.github.service import fetch_repo_readmes_for_org, fetch_repo_readmes_for_team
 from app.models.schema import RepoTechStack, RepoTechStackResponse, TechItem
 from app.pipeline.app_cloud_readiness_orchestrator import run_app_cloud_readiness
+from app.pipeline.parallel_assessment_orchestrator import run_parallel_assessment_via_mcp
 from app.pipeline.repository_analysis_orchestrator import run_repository_analysis
 from app.pipeline.tech_query_orchestrator import run_tech_query
 
@@ -80,6 +81,20 @@ def tech_query(query: str = Query(..., description="Natural-language technology 
 def app_cloud_readiness(team_name: str) -> dict:
     try:
         payload = run_app_cloud_readiness(team_name)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return payload
+
+
+@app.get("/assessment/{team_name:path}")
+def assessment(team_name: str) -> dict:
+    try:
+        payload = run_parallel_assessment_via_mcp(team_name)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
