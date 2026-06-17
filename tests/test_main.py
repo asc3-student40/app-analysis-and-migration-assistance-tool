@@ -13,7 +13,35 @@ def test_health_endpoint() -> None:
     assert response.json() == {"status": "ok", "message": "GitHub tech stack extractor is running."}
 
 
-def test_techstack_endpoint_for_org_uses_readmes_and_extractor(monkeypatch) -> None:
+def test_techstack_endpoint_for_team_slug_uses_env_org_and_extractor(monkeypatch) -> None:
+    monkeypatch.setattr(main.settings, "GITHUB_ORG", "example-org")
+    monkeypatch.setattr(
+        main,
+        "fetch_repo_readmes_for_team",
+        lambda org_name, team_slug: [{"repo_name": "api", "readme": "# API", "error": None}],
+    )
+    monkeypatch.setattr(
+        main,
+        "extract_tech_stack_hybrid",
+        lambda readme: [{"name": "FastAPI", "version": "0.115"}],
+    )
+
+    response = client.get("/techstack", params={"team": "platform-team"})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "team": "example-org/platform-team",
+        "results": [
+            {
+                "repo_name": "api",
+                "tech_stack": [{"name": "FastAPI", "version": "0.115"}],
+            }
+        ],
+    }
+
+
+def test_techstack_endpoint_falls_back_to_org_mode_when_env_org_missing(monkeypatch) -> None:
+    monkeypatch.setattr(main.settings, "GITHUB_ORG", "")
     monkeypatch.setattr(
         main,
         "fetch_repo_readmes_for_org",
@@ -28,18 +56,12 @@ def test_techstack_endpoint_for_org_uses_readmes_and_extractor(monkeypatch) -> N
     response = client.get("/techstack", params={"team": "example-org"})
 
     assert response.status_code == 200
-    assert response.json() == {
-        "team": "example-org",
-        "results": [
-            {
-                "repo_name": "api",
-                "tech_stack": [{"name": "FastAPI", "version": "0.115"}],
-            }
-        ],
-    }
+    assert response.json()["team"] == "example-org"
 
 
 def test_techstack_endpoint_returns_502_when_github_lookup_fails(monkeypatch) -> None:
+    monkeypatch.setattr(main.settings, "GITHUB_ORG", "")
+
     def raise_lookup_error(team: str):
         raise RuntimeError("rate limited")
 
@@ -108,3 +130,46 @@ def test_tech_query_endpoint_returns_400_for_blank_query(monkeypatch) -> None:
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Query is required"
+
+
+def test_app_cloud_readiness_endpoint_returns_structured_json(monkeypatch) -> None:
+    monkeypatch.setattr(
+        main,
+        "run_app_cloud_readiness",
+        lambda team_name: {
+            "app_name": "ride-sharing-app",
+            "overall_status": "UPGRADES_REQUIRED",
+            "summary": "Upgrade Java to 21.",
+            "repos": [],
+        },
+    )
+
+    response = client.get("/app-cloud-readiness/cloud-mins-demo/ride-sharing-app-team")
+
+    assert response.status_code == 200
+    assert response.json()["app_name"] == "ride-sharing-app"
+    assert response.json()["overall_status"] == "UPGRADES_REQUIRED"
+
+
+def test_app_cloud_readiness_endpoint_returns_404_for_missing_inputs(monkeypatch) -> None:
+    def raise_missing(team_name: str):
+        raise FileNotFoundError("Tech stack JSON not found: missing")
+
+    monkeypatch.setattr(main, "run_app_cloud_readiness", raise_missing)
+
+    response = client.get("/app-cloud-readiness/cloud-mins-demo/missing-team")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Tech stack JSON not found: missing"
+
+
+def test_app_cloud_readiness_endpoint_returns_400_for_invalid_payload(monkeypatch) -> None:
+    def raise_invalid(team_name: str):
+        raise ValueError("Tech stack payload must include a 'results' array")
+
+    monkeypatch.setattr(main, "run_app_cloud_readiness", raise_invalid)
+
+    response = client.get("/app-cloud-readiness/cloud-mins-demo/ride-sharing-app-team")
+
+    assert response.status_code == 400
+    assert "results" in response.json()["detail"]

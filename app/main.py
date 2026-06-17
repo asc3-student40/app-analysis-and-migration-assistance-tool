@@ -1,8 +1,10 @@
 from fastapi import FastAPI, HTTPException, Query, Response
 
+from app.config import settings
 from app.extraction.hybrid import extract_tech_stack_hybrid
 from app.github.service import fetch_repo_readmes_for_org, fetch_repo_readmes_for_team
 from app.models.schema import RepoTechStack, RepoTechStackResponse, TechItem
+from app.pipeline.app_cloud_readiness_orchestrator import run_app_cloud_readiness
 from app.pipeline.repository_analysis_orchestrator import run_repository_analysis
 from app.pipeline.tech_query_orchestrator import run_tech_query
 
@@ -32,19 +34,22 @@ def analyze_repository(team_name: str) -> Response:
 @app.get("/techstack", response_model=RepoTechStackResponse)
 def get_team_tech_stack(
     team: str = Query(..., description="GitHub org name or team slug"),
-    org: str | None = Query(None, description="GitHub org name when team is a team slug"),
 ) -> RepoTechStackResponse:
     try:
-        if org:
-            repo_readme_items = fetch_repo_readmes_for_team(org_name=org, team_slug=team)
-            response_team = f"{org}/{team}"
+        configured_org = settings.GITHUB_ORG.strip()
+        if configured_org:
+            repo_readme_items = fetch_repo_readmes_for_team(org_name=configured_org, team_slug=team)
+            response_team = f"{configured_org}/{team}"
         else:
             repo_readme_items = fetch_repo_readmes_for_org(team)
             response_team = team
     except RuntimeError as exc:
         raise HTTPException(
             status_code=502,
-            detail=f"GitHub lookup failed. Use team=<org> for org repos, or team=<team-slug>&org=<org> for team repos. {exc}",
+            detail=(
+                "GitHub lookup failed. Set GITHUB_ORG in environment for team-slug queries, "
+                f"or pass team=<org> for org-wide queries. {exc}"
+            ),
         ) from exc
 
     results = []
@@ -69,3 +74,17 @@ def tech_query(query: str = Query(..., description="Natural-language technology 
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     return Response(content=response_text, media_type="text/plain")
+
+
+@app.get("/app-cloud-readiness/{team_name:path}")
+def app_cloud_readiness(team_name: str) -> dict:
+    try:
+        payload = run_app_cloud_readiness(team_name)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return payload
