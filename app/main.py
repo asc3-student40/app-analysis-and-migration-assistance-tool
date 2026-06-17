@@ -4,6 +4,7 @@ from app.extraction.hybrid import extract_tech_stack_hybrid
 from app.github.service import fetch_repo_readmes_for_org, fetch_repo_readmes_for_team
 from app.models.schema import RepoTechStack, RepoTechStackResponse, TechItem
 from app.pipeline.repository_analysis_orchestrator import run_repository_analysis
+from app.pipeline.tech_query_orchestrator import run_tech_query
 
 
 app = FastAPI(title="GitHub Tech Stack Extractor")
@@ -54,3 +55,17 @@ def get_team_tech_stack(
         results.append(RepoTechStack(repo_name=item.get("repo_name", ""), tech_stack=tech_stack))
 
     return RepoTechStackResponse(team=response_team, results=results)
+
+
+@app.get("/tech-query")
+def tech_query(query: str = Query(..., description="Natural-language technology policy query")) -> Response:
+    try:
+        response_text = run_tech_query(query)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return Response(content=response_text, media_type="text/plain")

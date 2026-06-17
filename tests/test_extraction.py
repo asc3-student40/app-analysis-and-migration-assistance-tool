@@ -46,6 +46,29 @@ def test_hybrid_extraction_uses_llm_when_rule_results_are_below_threshold(monkey
     ]
 
 
+def test_hybrid_extraction_skips_llm_when_rule_results_meet_threshold(monkeypatch) -> None:
+    monkeypatch.setattr(
+        hybrid,
+        "extract_tech_stack_rule_based",
+        lambda readme: [
+            {"name": "FastAPI", "version": "0.115"},
+            {"name": "PostgreSQL", "version": None},
+        ],
+    )
+
+    def fail_if_called(readme: str):
+        raise AssertionError("LLM fallback should not run when threshold is met")
+
+    monkeypatch.setattr(hybrid, "extract_tech_stack_llm", fail_if_called)
+
+    results = hybrid.extract_tech_stack_hybrid("readme", fallback_threshold=2)
+
+    assert results == [
+        {"name": "FastAPI", "version": "0.115"},
+        {"name": "PostgreSQL", "version": None},
+    ]
+
+
 def test_safe_parse_items_normalizes_valid_llm_json() -> None:
     raw_content = '[{"name": " FastAPI ", "version": " 0.115 "}, {"name": "Invalid", "version": 123}, "skip"]'
 

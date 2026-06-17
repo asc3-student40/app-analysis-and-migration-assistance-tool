@@ -86,3 +86,25 @@ def test_analyze_endpoint_returns_clear_missing_input_error(monkeypatch) -> None
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Tech stack JSON not found: missing"
+
+
+def test_tech_query_endpoint_returns_text_response(monkeypatch) -> None:
+    monkeypatch.setattr(main, "run_tech_query", lambda query: "✅ Supported: Java 21 is supported and ready for cloud migration")
+
+    response = client.get("/tech-query", params={"query": "Java 21"})
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.text == "✅ Supported: Java 21 is supported and ready for cloud migration"
+
+
+def test_tech_query_endpoint_returns_400_for_blank_query(monkeypatch) -> None:
+    def raise_bad_query(query: str) -> str:
+        raise ValueError("Query is required")
+
+    monkeypatch.setattr(main, "run_tech_query", raise_bad_query)
+
+    response = client.get("/tech-query", params={"query": "   "})
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Query is required"

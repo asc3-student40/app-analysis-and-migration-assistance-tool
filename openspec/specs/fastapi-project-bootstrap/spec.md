@@ -13,7 +13,7 @@ The system SHALL provide a modular Python project structure rooted at `app/` wit
 - **THEN** the structure includes `app/main.py`, `app/config.py`, `app/github/client.py`, `app/github/service.py`, `app/models/schema.py`, and `app/constants/tech_keywords.py`
 
 ### Requirement: FastAPI app initializes with placeholder endpoint
-The system SHALL initialize a FastAPI application with a placeholder endpoint and a team-query tech stack endpoint.
+The system SHALL initialize a FastAPI application with a placeholder endpoint, a team-query tech stack endpoint, and a technology policy query endpoint.
 
 #### Scenario: Health-style placeholder endpoint responds
 - **WHEN** a client calls the placeholder endpoint
@@ -26,6 +26,10 @@ The system SHALL initialize a FastAPI application with a placeholder endpoint an
 #### Scenario: Team-slug endpoint query returns extraction results
 - **WHEN** a client calls `GET /techstack?team=<team-slug>&org=<org-name>`
 - **THEN** the API fetches repositories for that org team, extracts version-aware technology items from README content, and returns structured JSON with team and per-repo results
+
+#### Scenario: Tech-query endpoint returns policy evaluation response
+- **WHEN** a client calls `GET /tech-query?query=<user_input>`
+- **THEN** the API invokes the tech query orchestrator and returns concise human-readable policy evaluation text for the interpreted query
 
 ### Requirement: FastAPI app exposes repository analysis endpoint
 The system SHALL expose `GET /analyze/{team_name}` behavior that runs repository architecture analysis for the requested team and returns the generated Markdown document.
