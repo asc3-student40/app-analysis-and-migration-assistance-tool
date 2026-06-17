@@ -49,3 +49,40 @@ def test_techstack_endpoint_returns_502_when_github_lookup_fails(monkeypatch) ->
 
     assert response.status_code == 502
     assert "GitHub lookup failed" in response.json()["detail"]
+
+
+def test_analyze_endpoint_returns_generated_markdown(monkeypatch) -> None:
+    monkeypatch.setattr(main, "run_repository_analysis", lambda team_name: "# Overview")
+
+    response = client.get("/analyze/cloud-mins-demo/ride-sharing-app-team")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/markdown")
+    assert response.text == "# Overview"
+
+
+def test_analyze_endpoint_preserves_slash_containing_team_name(monkeypatch) -> None:
+    captured = {}
+
+    def fake_run_repository_analysis(team_name: str) -> str:
+        captured["team_name"] = team_name
+        return "# Overview"
+
+    monkeypatch.setattr(main, "run_repository_analysis", fake_run_repository_analysis)
+
+    response = client.get("/analyze/cloud-mins-demo/ride-sharing-app-team")
+
+    assert response.status_code == 200
+    assert captured["team_name"] == "cloud-mins-demo/ride-sharing-app-team"
+
+
+def test_analyze_endpoint_returns_clear_missing_input_error(monkeypatch) -> None:
+    def raise_missing_input(team_name: str) -> str:
+        raise FileNotFoundError("Tech stack JSON not found: missing")
+
+    monkeypatch.setattr(main, "run_repository_analysis", raise_missing_input)
+
+    response = client.get("/analyze/cloud-mins-demo/missing-team")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Tech stack JSON not found: missing"

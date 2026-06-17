@@ -1,8 +1,9 @@
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 
 from app.extraction.hybrid import extract_tech_stack_hybrid
 from app.github.service import fetch_repo_readmes_for_org, fetch_repo_readmes_for_team
 from app.models.schema import RepoTechStack, RepoTechStackResponse, TechItem
+from app.pipeline.repository_analysis_orchestrator import run_repository_analysis
 
 
 app = FastAPI(title="GitHub Tech Stack Extractor")
@@ -11,6 +12,20 @@ app = FastAPI(title="GitHub Tech Stack Extractor")
 @app.get("/")
 def health() -> dict:
     return {"status": "ok", "message": "GitHub tech stack extractor is running."}
+
+
+@app.get("/analyze/{team_name:path}")
+def analyze_repository(team_name: str) -> Response:
+    try:
+        markdown = run_repository_analysis(team_name)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return Response(content=markdown, media_type="text/markdown")
 
 
 @app.get("/techstack", response_model=RepoTechStackResponse)

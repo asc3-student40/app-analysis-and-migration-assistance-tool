@@ -1,0 +1,38 @@
+{
+  "team": "cloud-mins-demo/ride-sharing-app-team",
+  "results": [
+    {
+      "repo_name": "ride-service",
+      "tech_stack": [
+        {"name": "Java", "version": "17"},
+        {"name": "Spring Boot", "version": "2.7"},
+        {"name": "PostgreSQL", "version": null},
+        {"name": "Docker", "version": null}
+      ]
+    },
+    {
+      "repo_name": "pricing-service",
+      "tech_stack": [
+        {"name": "Python", "version": null},
+        {"name": "FastAPI", "version": null},
+        {"name": "PostgreSQL", "version": null}
+      ]
+    },
+    {
+      "repo_name": "notification-service",
+      "tech_stack": [
+        {"name": "Node.js", "version": null},
+        {"name": "Kafka", "version": null}
+      ]
+    },
+    {
+      "repo_name": "infra",
+      "tech_stack": [
+        {"name": "Kubernetes", "version": null},
+        {"name": "Terraform", "version": null},
+        {"name": "AWS", "version": null},
+        {"name": "GitHub Actions", "version": null}
+      ]
+    }
+  ]
+}
