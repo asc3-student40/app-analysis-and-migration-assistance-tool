@@ -4,6 +4,7 @@ from typing import Any, Dict, Optional
 
 from app.agents.repository_analysis_agent import RepositoryAnalysisAgent
 from app.tools.analysis_tools import derive_app_name, load_markdown_files
+from app.tools.renderers import render_architecture_markdown
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -42,7 +43,8 @@ def run_repository_analysis(
     docs = load_markdown_files(docs_folder)
 
     analysis_agent = agent or RepositoryAnalysisAgent()
-    markdown = analysis_agent.generate_architecture_document(tech_stack, docs)
+    architecture_doc = analysis_agent.generate_architecture_document(tech_stack, docs)
+    markdown = render_architecture_markdown(architecture_doc)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / f"{app_name}_architecture.md"

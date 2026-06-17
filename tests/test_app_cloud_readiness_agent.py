@@ -30,6 +30,21 @@ def _build_agent() -> AppCloudReadinessAgent:
     return AppCloudReadinessAgent(tool_registry=registry)
 
 
+class _FakeResponses:
+    def __init__(self, outputs: list[str]) -> None:
+        self.outputs = outputs
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        return type("Response", (), {"output_text": self.outputs.pop(0)})()
+
+
+class _FakeClient:
+    def __init__(self, outputs: list[str]) -> None:
+        self.responses = _FakeResponses(outputs)
+
+
 def test_evaluate_app_classifies_per_tech_and_overall_status() -> None:
     agent = _build_agent()
     tech_stack = {
@@ -49,9 +64,9 @@ def test_evaluate_app_classifies_per_tech_and_overall_status() -> None:
     result = agent.evaluate_app(app_name="ride-sharing-app", tech_stack=tech_stack, policy=POLICY)
 
     assert result["app_name"] == "ride-sharing-app"
-    assert result["overall_status"] == "NOT_READY"
+    assert result["summary"]["overall_status"] == "NOT_READY"
     statuses = [item["status"] for item in result["repos"][0]["tech_evaluation"]]
-    assert statuses == ["UPGRADE_REQUIRED", "PASS", "REWRITE_REQUIRED"]
+    assert statuses == ["UPGRADE_REQUIRED", "PASS", "UNSUPPORTED"]
 
 
 def test_evaluate_app_aggregate_precedence_unknown_beats_upgrade() -> None:
@@ -71,8 +86,8 @@ def test_evaluate_app_aggregate_precedence_unknown_beats_upgrade() -> None:
 
     result = agent.evaluate_app(app_name="ride-sharing-app", tech_stack=tech_stack, policy=POLICY)
 
-    assert result["overall_status"] == "NEEDS_ANALYSIS"
-    assert "NEEDS_ANALYSIS" in result["summary"]
+    assert result["summary"]["overall_status"] == "NEEDS_ANALYSIS"
+    assert "NEEDS_ANALYSIS" in result["summary"]["summary"]
 
 
 def test_summary_generation_does_not_mutate_status_fields() -> None:
@@ -86,6 +101,44 @@ def test_summary_generation_does_not_mutate_status_fields() -> None:
 
     result = agent.evaluate_app(app_name="ride-sharing-app", tech_stack=tech_stack, policy=POLICY)
 
-    assert result["overall_status"] == "READY"
+    assert result["summary"]["overall_status"] == "READY"
     assert result["repos"][0]["tech_evaluation"][0]["status"] == "PASS"
-    assert isinstance(result["summary"], str) and result["summary"]
+    assert isinstance(result["summary"], dict)
+    assert isinstance(result["summary"]["summary"], str) and result["summary"]["summary"]
+
+
+def test_summary_generation_retries_once_on_invalid_json(monkeypatch) -> None:
+    monkeypatch.setattr("app.agents.app_cloud_readiness_agent.settings.OPENAI_API_KEY", "test-key")
+    agent = _build_agent()
+    agent.client = _FakeClient(
+        [
+            "not-json",
+            '{"overall_status":"UPGRADES_REQUIRED","summary":"Upgrade Java.","blockers":[],"upgrades_required":["api:Java"],"modernization_recommendations":[]}',
+        ]
+    )
+
+    tech_stack = {
+        "team": "cloud-mins-demo/ride-sharing-app-team",
+        "results": [{"repo_name": "api", "tech_stack": [{"name": "Java", "version": "17"}]}],
+    }
+
+    result = agent.evaluate_app(app_name="ride-sharing-app", tech_stack=tech_stack, policy=POLICY)
+
+    assert result["summary"]["overall_status"] == "UPGRADES_REQUIRED"
+    assert len(agent.client.responses.calls) == 2
+
+
+def test_summary_generation_falls_back_when_output_malformed(monkeypatch) -> None:
+    monkeypatch.setattr("app.agents.app_cloud_readiness_agent.settings.OPENAI_API_KEY", "test-key")
+    agent = _build_agent()
+    agent.client = _FakeClient(["{}", "{}"])
+
+    tech_stack = {
+        "team": "cloud-mins-demo/ride-sharing-app-team",
+        "results": [{"repo_name": "api", "tech_stack": [{"name": "COBOL", "version": None}]}],
+    }
+
+    result = agent.evaluate_app(app_name="ride-sharing-app", tech_stack=tech_stack, policy=POLICY)
+
+    assert result["summary"]["overall_status"] == "NOT_READY"
+    assert result["summary"]["blockers"]

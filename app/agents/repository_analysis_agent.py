@@ -1,7 +1,10 @@
 import json
 from typing import Any, Dict, List, Optional
 
+from pydantic import ValidationError
+
 from app.config import settings
+from app.models.schema import ArchitectureDoc
 from app.tools.analysis_tools import prepare_agent_input
 
 
@@ -34,27 +37,25 @@ Ensure each section provides unique value:
 - Data Flow -> sequence of interactions represented as a numbered sequence or table (not a Mermaid diagram)
 - Architecture Summary -> design patterns and style
 
-Output:
-- Clean Markdown document
-- Include sections:
-    Overview
-    Tech Stack Summary
-    Functional Description
-    Service Composition
-    Interaction Patterns
-    Data Flow
-    Architecture Diagram
-    Architecture Summary
-    Key Inferences
-    Uncertainties
+Return strictly JSON that matches this schema:
+{
+    "app_name": "string",
+    "overview": "string",
+    "tech_stack_summary": ["string"],
+    "functional_description": "string",
+    "service_composition": ["string"],
+    "interaction_patterns": ["string"],
+    "data_flow": ["string"],
+    "architecture_summary": "string",
+    "key_inferences": ["string"],
+    "uncertainties": ["string"],
+    "mermaid_diagram": "string"
+}
 
-- Include one Mermaid diagram under the "Architecture Diagram" section:
-    - Use flowchart or graph syntax
-    - Keep it simple and valid
-    - Focus on static component relationships and major connections
-
-- Do not use Mermaid under the Data Flow section
-- Ensure Data Flow and Architecture Diagram do not duplicate each other"""
+Rules:
+- Do not return markdown, prose, or code fences.
+- Return only valid JSON object.
+- `mermaid_diagram` must contain only mermaid graph/flowchart body lines (no fenced code block)."""
 
 
 class RepositoryAnalysisAgent:
@@ -62,28 +63,46 @@ class RepositoryAnalysisAgent:
         self.model = model
         self.client = client
 
-    def generate_architecture_document(self, tech_stack: Dict[str, Any], docs: List[str]) -> str:
+    def generate_architecture_document(self, tech_stack: Dict[str, Any], docs: List[str]) -> ArchitectureDoc:
         agent_input = prepare_agent_input(tech_stack, docs)
         client = self.client or self._create_client()
 
-        try:
-            response = client.responses.create(
-                model=self.model,
-                input=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": self._format_user_input(agent_input)},
-                ],
-                temperature=0,
-                max_output_tokens=2500,
-            )
-        except Exception as exc:
-            raise RuntimeError(f"Repository architecture analysis failed: {exc}") from exc
+        last_error: Exception | None = None
+        for attempt in range(2):
+            try:
+                response = client.responses.create(
+                    model=self.model,
+                    input=[
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "user", "content": self._format_user_input(agent_input)},
+                    ],
+                    temperature=0,
+                    max_output_tokens=2500,
+                )
 
-        markdown = (getattr(response, "output_text", None) or "").strip()
-        if not markdown:
-            raise RuntimeError("Repository architecture analysis failed: OpenAI returned no Markdown output.")
+                output_text = (getattr(response, "output_text", None) or "").strip()
+                if not output_text:
+                    raise RuntimeError("OpenAI returned no structured output.")
 
-        return markdown
+                return self._parse_architecture_document(output_text)
+            except (ValidationError, json.JSONDecodeError, RuntimeError) as exc:
+                last_error = exc
+                if attempt == 1:
+                    break
+            except Exception as exc:
+                raise RuntimeError(f"Repository architecture analysis failed: {exc}") from exc
+
+        raise RuntimeError(f"Repository architecture analysis failed: {last_error}")
+
+    @staticmethod
+    def _parse_architecture_document(output_text: str) -> ArchitectureDoc:
+        cleaned = output_text.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.strip("`")
+            cleaned = cleaned.replace("json", "", 1).strip()
+
+        payload = json.loads(cleaned)
+        return ArchitectureDoc.model_validate(payload)
 
     def _create_client(self) -> Any:
         if not settings.OPENAI_API_KEY:

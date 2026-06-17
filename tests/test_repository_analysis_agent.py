@@ -1,25 +1,44 @@
 import pytest
 
 from app.agents.repository_analysis_agent import RepositoryAnalysisAgent, SYSTEM_PROMPT
+from app.models.schema import ArchitectureDoc
 
 
 class FakeResponses:
-    def __init__(self, output_text: str) -> None:
-        self.output_text = output_text
+    def __init__(self, outputs: list[str]) -> None:
+        self.outputs = outputs
         self.calls = []
 
     def create(self, **kwargs):
         self.calls.append(kwargs)
-        return type("Response", (), {"output_text": self.output_text})()
+        output_text = self.outputs.pop(0)
+        return type("Response", (), {"output_text": output_text})()
 
 
 class FakeClient:
-    def __init__(self, output_text: str) -> None:
-        self.responses = FakeResponses(output_text)
+        def __init__(self, outputs: list[str]) -> None:
+                self.responses = FakeResponses(outputs)
+
+
+VALID_ARCHITECTURE_JSON = """
+{
+    "app_name": "ride-sharing-app",
+    "overview": "Ride sharing platform for riders and drivers.",
+    "tech_stack_summary": ["FastAPI", "PostgreSQL"],
+    "functional_description": "Supports trip booking and dispatch.",
+    "service_composition": ["API service", "Matching service"],
+    "interaction_patterns": ["Synchronous API calls"],
+    "data_flow": ["1. Client calls API", "2. Matching service assigns driver"],
+    "architecture_summary": "Layered service-based architecture.",
+    "key_inferences": ["Backend is Python-based"],
+    "uncertainties": ["Queueing infrastructure not explicit"],
+    "mermaid_diagram": "flowchart LR\\nClient-->API\\nAPI-->Matcher"
+}
+""".strip()
 
 
 def test_agent_calls_openai_with_structured_prompt() -> None:
-    client = FakeClient("# Overview\n\n```mermaid\nflowchart LR\n```")
+    client = FakeClient([VALID_ARCHITECTURE_JSON])
     agent = RepositoryAnalysisAgent(client=client)
 
     result = agent.generate_architecture_document(
@@ -28,7 +47,8 @@ def test_agent_calls_openai_with_structured_prompt() -> None:
     )
 
     call = client.responses.calls[0]
-    assert result.startswith("# Overview")
+    assert isinstance(result, ArchitectureDoc)
+    assert result.app_name == "ride-sharing-app"
     assert call["model"] == "gpt-4.1-mini"
     assert call["temperature"] == 0
     assert call["input"][0] == {"role": "system", "content": SYSTEM_PROMPT}
@@ -37,7 +57,17 @@ def test_agent_calls_openai_with_structured_prompt() -> None:
 
 
 def test_agent_raises_when_generation_returns_empty_output() -> None:
-    agent = RepositoryAnalysisAgent(client=FakeClient(""))
+    agent = RepositoryAnalysisAgent(client=FakeClient(["", ""]))
 
-    with pytest.raises(RuntimeError, match="returned no Markdown output"):
+    with pytest.raises(RuntimeError, match="no structured output"):
         agent.generate_architecture_document({"team": "example/team"}, ["docs"])
+
+
+def test_agent_retries_once_when_output_is_not_valid_json() -> None:
+    client = FakeClient(["not-json", VALID_ARCHITECTURE_JSON])
+    agent = RepositoryAnalysisAgent(client=client)
+
+    result = agent.generate_architecture_document({"team": "example/team"}, ["docs"])
+
+    assert result.app_name == "ride-sharing-app"
+    assert len(client.responses.calls) == 2

@@ -30,7 +30,22 @@ def _build_agent() -> TechQueryAgent:
     registry.register("list_supported_technologies", list_supported_technologies)
     registry.register("list_unsupported_technologies", list_unsupported_technologies)
     registry.register("get_unsupported_reason", get_unsupported_reason)
-    return TechQueryAgent(registry)
+    return TechQueryAgent(registry, enable_llm_parse=False)
+
+
+class _FakeResponses:
+    def __init__(self, outputs: list[str]) -> None:
+        self.outputs = outputs
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        return type("Response", (), {"output_text": self.outputs.pop(0) if self.outputs else ""})()
+
+
+class _FakeClient:
+    def __init__(self, outputs: list[str]) -> None:
+        self.responses = _FakeResponses(outputs)
 
 
 def test_classify_intents() -> None:
@@ -70,3 +85,38 @@ def test_list_queries_and_unknown_tech() -> None:
     assert "❌ Not Supported technologies:" in unsupported
     assert "- Struts: Deprecated framework" in unsupported
     assert unknown == "❓ Unknown: Technology not present in policy. Requires human analysis"
+
+
+def test_structured_parse_path_produces_same_recommendation(monkeypatch) -> None:
+    monkeypatch.setattr("app.agents.tech_query_agent.settings.OPENAI_API_KEY", "test-key")
+    agent = _build_agent()
+    agent.enable_llm_parse = True
+    agent.client = _FakeClient(['{"intent":"tech_version_check","tech_name":"Java","version":"17"}'])
+
+    result = agent.run("Can Java 17 move to cloud?", POLICY)
+
+    assert result == "⚠️ Upgrade Required: Upgrade Java to version 21 for cloud readiness"
+
+
+def test_structured_parse_retries_once_then_succeeds(monkeypatch) -> None:
+    monkeypatch.setattr("app.agents.tech_query_agent.settings.OPENAI_API_KEY", "test-key")
+    agent = _build_agent()
+    agent.enable_llm_parse = True
+    fake_client = _FakeClient(["not-json", '{"intent":"tech_only_check","tech_name":"Spring Boot","version":null}'])
+    agent.client = fake_client
+
+    result = agent.run("spring boot", POLICY)
+
+    assert result == "✅ Supported: Spring Boot is supported. Recommended version: 3.3+"
+    assert len(fake_client.responses.calls) == 2
+
+
+def test_structured_parse_fallbacks_to_deterministic_on_repeated_failure(monkeypatch) -> None:
+    monkeypatch.setattr("app.agents.tech_query_agent.settings.OPENAI_API_KEY", "test-key")
+    agent = _build_agent()
+    agent.enable_llm_parse = True
+    agent.client = _FakeClient(["not-json", "{}"])
+
+    result = agent.run("Java 17", POLICY)
+
+    assert result == "⚠️ Upgrade Required: Upgrade Java to version 21 for cloud readiness"

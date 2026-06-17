@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from app.models.schema import ArchitectureDoc
 from app.pipeline.repository_analysis_orchestrator import load_tech_stack_json, run_repository_analysis
 
 
@@ -11,7 +12,19 @@ class FakeAgent:
 
     def generate_architecture_document(self, tech_stack, docs):
         self.calls.append((tech_stack, docs))
-        return "# Overview\n\n```mermaid\nflowchart LR\n```"
+        return ArchitectureDoc(
+            app_name="ride-sharing-app",
+            overview="Ride sharing overview",
+            tech_stack_summary=["FastAPI"],
+            functional_description="Handles rides",
+            service_composition=["API"],
+            interaction_patterns=["HTTP"],
+            data_flow=["Request -> API"],
+            architecture_summary="Service-based",
+            key_inferences=["Python backend"],
+            uncertainties=["Queue usage unclear"],
+            mermaid_diagram="flowchart LR\nClient-->API",
+        )
 
 
 def _write_mock_app(mock_data_root, app_name: str = "ride-sharing-app") -> None:
@@ -48,6 +61,7 @@ def test_run_repository_analysis_saves_output(tmp_path) -> None:
     )
 
     assert result.startswith("# Overview")
+    assert "# Architecture Diagram" in result
     assert (output_dir / "ride-sharing-app_architecture.md").read_text(encoding="utf-8") == result
     assert agent.calls[0][0]["team"] == "cloud-mins-demo/ride-sharing-app-team"
     assert agent.calls[0][1] == ["# Ride Sharing"]

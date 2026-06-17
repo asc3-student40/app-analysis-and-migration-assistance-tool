@@ -14,8 +14,13 @@ class FakeServer:
         if tool_name == "run_app_cloud_readiness":
             return {
                 "app_name": "ride-sharing-app",
-                "overall_status": "UPGRADES_REQUIRED",
-                "summary": "Upgrade Java to 21.",
+                "summary": {
+                    "overall_status": "UPGRADES_REQUIRED",
+                    "summary": "Upgrade Java to 21.",
+                    "blockers": [],
+                    "upgrades_required": ["api:Java"],
+                    "modernization_recommendations": [],
+                },
                 "repos": [],
             }
         raise KeyError(tool_name)
@@ -28,7 +33,7 @@ def test_run_parallel_assessment_via_mcp_returns_both_outputs() -> None:
 
     assert payload["team_name"] == "cloud-mins-demo/ride-sharing-app-team"
     assert payload["architecture_analysis"] == "# Overview"
-    assert payload["cloud_readiness"]["overall_status"] == "UPGRADES_REQUIRED"
+    assert payload["cloud_readiness"]["summary"]["overall_status"] == "UPGRADES_REQUIRED"
     assert {name for name, _ in server.calls} == {"run_repository_analysis", "run_app_cloud_readiness"}
 
 

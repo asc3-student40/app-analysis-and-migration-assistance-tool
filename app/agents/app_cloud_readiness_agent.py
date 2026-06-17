@@ -1,16 +1,25 @@
 import json
 from typing import Any
 
+from pydantic import ValidationError
+
 from app.config import settings
 from app.mcp.tool_registry import ToolRegistry
+from app.models.schema import AppCloudReadinessResponse, CloudReadinessSummary, RepoEvaluation, TechEvaluation
 
 
 SUMMARY_PROMPT = (
-    "You are a cloud migration advisor. "
-    "Given deterministic readiness evaluation results for an application, "
-    "write a concise summary covering: overall decision, key blockers, "
-    "required upgrades, and modernization recommendations. "
-    "Do not change statuses; explain them."
+    "You are a cloud architect.\n\n"
+    "Given structured technology evaluation results:\n\n"
+    "- Identify critical blockers preventing migration\n"
+    "- Identify required upgrades\n"
+    "- Provide modernization recommendations\n"
+    "- Summarize overall readiness clearly\n\n"
+    "Rules:\n"
+    "- Do NOT repeat information across sections\n"
+    "- Separate blockers vs upgrades clearly\n"
+    "- Use concise bullet-style outputs\n"
+    "- Return strictly structured JSON matching schema"
 )
 
 
@@ -25,7 +34,7 @@ class AppCloudReadinessAgent:
         if not isinstance(repos_input, list):
             raise ValueError("Tech stack payload must include a 'results' array")
 
-        repos_output: list[dict[str, Any]] = []
+        repos_output: list[RepoEvaluation] = []
         all_statuses: list[str] = []
 
         for repo in repos_input:
@@ -36,7 +45,7 @@ class AppCloudReadinessAgent:
             if not isinstance(tech_items, list):
                 tech_items = []
 
-            evaluations: list[dict[str, Any]] = []
+            evaluations: list[TechEvaluation] = []
             for item in tech_items:
                 if not isinstance(item, dict):
                     continue
@@ -58,7 +67,7 @@ class AppCloudReadinessAgent:
                         "generate_recommendation",
                         {"status": "unsupported", "tech_name": normalized_name, "reason": reason},
                     )
-                    status = "REWRITE_REQUIRED"
+                    status = "UNSUPPORTED"
                     required_version = None
                 elif support_status == "unknown":
                     recommendation = self.tool_registry.invoke(
@@ -97,17 +106,17 @@ class AppCloudReadinessAgent:
                         )
 
                 evaluations.append(
-                    {
-                        "tech": normalized_name,
-                        "current_version": current_version,
-                        "required_version": required_version,
-                        "status": status,
-                        "recommendation": recommendation,
-                    }
+                    TechEvaluation(
+                        tech=normalized_name,
+                        current_version=current_version,
+                        required_version=required_version,
+                        status=status,
+                        recommendation=recommendation,
+                    )
                 )
                 all_statuses.append(status)
 
-            repos_output.append({"repo_name": repo_name, "tech_evaluation": evaluations})
+            repos_output.append(RepoEvaluation(repo_name=repo_name, tech_evaluation=evaluations))
 
         overall_status = self._aggregate_status(all_statuses)
         summary = self._generate_summary(
@@ -117,16 +126,17 @@ class AppCloudReadinessAgent:
             team=str(tech_stack.get("team") or ""),
         )
 
-        return {
-            "app_name": app_name,
-            "overall_status": overall_status,
-            "summary": summary,
-            "repos": repos_output,
-        }
+        response = AppCloudReadinessResponse(
+            app_name=app_name,
+            summary=summary,
+            repos=repos_output,
+        )
+
+        return response.model_dump()
 
     @staticmethod
     def _aggregate_status(statuses: list[str]) -> str:
-        if any(status == "REWRITE_REQUIRED" for status in statuses):
+        if any(status == "UNSUPPORTED" for status in statuses):
             return "NOT_READY"
         if any(status == "UNKNOWN" for status in statuses):
             return "NEEDS_ANALYSIS"
@@ -138,9 +148,9 @@ class AppCloudReadinessAgent:
         self,
         app_name: str,
         overall_status: str,
-        repos_output: list[dict[str, Any]],
+        repos_output: list[RepoEvaluation],
         team: str,
-    ) -> str:
+    ) -> CloudReadinessSummary:
         fallback = self._fallback_summary(app_name=app_name, overall_status=overall_status, repos_output=repos_output)
 
         if not settings.OPENAI_API_KEY:
@@ -151,51 +161,86 @@ class AppCloudReadinessAgent:
             "app_name": app_name,
             "team": team,
             "overall_status": overall_status,
-            "repos": repos_output,
+            "repos": [repo.model_dump() for repo in repos_output],
         }
 
-        try:
-            response = client.responses.create(
-                model=self.model,
-                input=[
-                    {"role": "system", "content": SUMMARY_PROMPT},
-                    {"role": "user", "content": json.dumps(payload, indent=2)},
-                ],
-                temperature=0,
-                max_output_tokens=350,
-            )
-        except Exception:
-            return fallback
+        last_error: Exception | None = None
+        for attempt in range(2):
+            try:
+                response = client.responses.create(
+                    model=self.model,
+                    input=[
+                        {"role": "system", "content": SUMMARY_PROMPT},
+                        {"role": "user", "content": json.dumps(payload, indent=2)},
+                    ],
+                    temperature=0,
+                    max_output_tokens=500,
+                )
 
-        text = (getattr(response, "output_text", None) or "").strip()
-        return text or fallback
+                output_text = (getattr(response, "output_text", None) or "").strip()
+                if not output_text:
+                    raise RuntimeError("OpenAI returned no structured summary output.")
+
+                summary = self._parse_summary(output_text)
+                if summary.overall_status != overall_status:
+                    summary = summary.model_copy(update={"overall_status": overall_status})
+                return summary
+            except (ValidationError, json.JSONDecodeError, RuntimeError) as exc:
+                last_error = exc
+                if attempt == 1:
+                    break
+            except Exception:
+                return fallback
+
+        return fallback if last_error is not None else fallback
 
     @staticmethod
-    def _fallback_summary(app_name: str, overall_status: str, repos_output: list[dict[str, Any]]) -> str:
+    def _parse_summary(output_text: str) -> CloudReadinessSummary:
+        cleaned = output_text.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.strip("`")
+            cleaned = cleaned.replace("json", "", 1).strip()
+
+        payload = json.loads(cleaned)
+        return CloudReadinessSummary.model_validate(payload)
+
+    @staticmethod
+    def _fallback_summary(
+        app_name: str,
+        overall_status: str,
+        repos_output: list[RepoEvaluation],
+    ) -> CloudReadinessSummary:
         blockers: list[str] = []
         upgrades: list[str] = []
-        unknowns: list[str] = []
+        modernization: list[str] = []
 
         for repo in repos_output:
-            repo_name = repo.get("repo_name", "unknown-repo")
-            for item in repo.get("tech_evaluation", []):
-                tech = item.get("tech", "Unknown")
-                status = item.get("status")
-                if status == "REWRITE_REQUIRED":
+            repo_name = repo.repo_name or "unknown-repo"
+            for item in repo.tech_evaluation:
+                tech = item.tech
+                status = item.status
+                if status == "UNSUPPORTED":
                     blockers.append(f"{repo_name}:{tech}")
                 elif status == "UPGRADE_REQUIRED":
                     upgrades.append(f"{repo_name}:{tech}")
                 elif status == "UNKNOWN":
-                    unknowns.append(f"{repo_name}:{tech}")
+                    modernization.append(f"Review unknown technology compatibility for {repo_name}:{tech}")
 
-        parts = [f"App '{app_name}' overall status is {overall_status}."]
+        summary_parts = [f"App '{app_name}' overall status is {overall_status}."]
         if blockers:
-            parts.append(f"Rewrite required for {len(blockers)} technologies ({', '.join(blockers[:5])}).")
+            summary_parts.append(f"Critical blockers: {len(blockers)} unsupported technologies.")
         if upgrades:
-            parts.append(f"Upgrades required for {len(upgrades)} technologies ({', '.join(upgrades[:5])}).")
-        if unknowns:
-            parts.append(f"Further analysis needed for {len(unknowns)} technologies ({', '.join(unknowns[:5])}).")
-        return " ".join(parts)
+            summary_parts.append(f"Required upgrades: {len(upgrades)} technologies below policy minimum.")
+        if modernization:
+            summary_parts.append(f"Modernization analysis needed for {len(modernization)} unknown technologies.")
+
+        return CloudReadinessSummary(
+            overall_status=overall_status,
+            summary=" ".join(summary_parts),
+            blockers=blockers,
+            upgrades_required=upgrades,
+            modernization_recommendations=modernization,
+        )
 
     def _create_client(self) -> Any:
         try:

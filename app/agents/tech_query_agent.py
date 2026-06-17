@@ -1,12 +1,34 @@
+import json
 import re
 from typing import Any
 
+from pydantic import ValidationError
+
+from app.config import settings
 from app.mcp.tool_registry import ToolRegistry
+from app.models.schema import TechQueryParseResult
+
+
+PARSE_PROMPT = (
+    "Classify the user query into one intent and extract entities. "
+    "Return ONLY JSON with fields: intent, tech_name, version. "
+    "Allowed intent values: tech_version_check, tech_only_check, list_supported, list_unsupported. "
+    "If a field is unavailable set it to null."
+)
 
 
 class TechQueryAgent:
-    def __init__(self, tool_registry: ToolRegistry) -> None:
+    def __init__(
+        self,
+        tool_registry: ToolRegistry,
+        model: str = "gpt-4.1-mini",
+        client: Any | None = None,
+        enable_llm_parse: bool = False,
+    ) -> None:
         self.tool_registry = tool_registry
+        self.model = model
+        self.client = client
+        self.enable_llm_parse = enable_llm_parse
 
     def classify_intent(self, user_query: str) -> str:
         text = user_query.strip().lower()
@@ -50,7 +72,7 @@ class TechQueryAgent:
         if not query:
             raise ValueError("Query is required")
 
-        intent = self.classify_intent(query)
+        intent, tech_name, queried_version = self._resolve_query(query, policy)
 
         if intent == "list_supported":
             rows = self.tool_registry.invoke("list_supported_technologies", policy)
@@ -76,7 +98,6 @@ class TechQueryAgent:
                 lines.append(f"- {name}{suffix}")
             return "\n".join(lines)
 
-        tech_name, queried_version = self.parse_query(query)
         if not tech_name:
             return "❓ Unknown: Technology not present in policy. Requires human analysis"
 
@@ -111,3 +132,89 @@ class TechQueryAgent:
             "generate_recommendation",
             {"status": "supported-no-version", "tech_name": tech_name, "required_version": required_version},
         )
+
+    def _resolve_query(self, user_query: str, policy: dict[str, Any]) -> tuple[str, str, str | None]:
+        # Deterministic baseline parser remains the fallback source of truth.
+        fallback_intent = self.classify_intent(user_query)
+        fallback_tech_name, fallback_version = self.parse_query(user_query)
+
+        if not self.enable_llm_parse:
+            return fallback_intent, fallback_tech_name, fallback_version
+
+        # Avoid unnecessary model calls for clear deterministic list intents.
+        if fallback_intent in {"list_supported", "list_unsupported"}:
+            return fallback_intent, "", None
+
+        llm_result = self._parse_query_with_llm(user_query)
+        if llm_result is None:
+            return fallback_intent, fallback_tech_name, fallback_version
+
+        resolved_intent = llm_result.intent or fallback_intent
+        resolved_tech = self._canonicalize_name(policy=policy, tech_name=(llm_result.tech_name or fallback_tech_name).strip())
+        resolved_version = llm_result.version or fallback_version
+        return resolved_intent, resolved_tech, resolved_version
+
+    @staticmethod
+    def _canonicalize_name(policy: dict[str, Any] | None, tech_name: str) -> str:
+        if not tech_name:
+            return tech_name
+        if not isinstance(policy, dict):
+            return tech_name
+
+        supported = policy.get("supported_tech", {})
+        if isinstance(supported, dict):
+            for key in supported.keys():
+                if isinstance(key, str) and key.strip().lower() == tech_name.strip().lower():
+                    return key
+
+        unsupported = policy.get("unsupported_tech", {})
+        if isinstance(unsupported, dict):
+            for key in unsupported.keys():
+                if isinstance(key, str) and key.strip().lower() == tech_name.strip().lower():
+                    return key
+
+        return tech_name
+
+    def _parse_query_with_llm(self, user_query: str) -> TechQueryParseResult | None:
+        if not settings.OPENAI_API_KEY:
+            return None
+
+        client = self.client
+        if client is None:
+            try:
+                from openai import OpenAI
+            except ImportError:
+                return None
+            client = OpenAI(api_key=settings.OPENAI_API_KEY)
+
+        for _ in range(2):
+            try:
+                response = client.responses.create(
+                    model=self.model,
+                    input=[
+                        {"role": "system", "content": PARSE_PROMPT},
+                        {"role": "user", "content": user_query},
+                    ],
+                    temperature=0,
+                    max_output_tokens=200,
+                )
+                text = (getattr(response, "output_text", None) or "").strip()
+                if not text:
+                    continue
+                return self._parse_llm_result(text)
+            except (ValidationError, json.JSONDecodeError):
+                continue
+            except Exception:
+                return None
+
+        return None
+
+    @staticmethod
+    def _parse_llm_result(output_text: str) -> TechQueryParseResult:
+        cleaned = output_text.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.strip("`")
+            cleaned = cleaned.replace("json", "", 1).strip()
+
+        payload = json.loads(cleaned)
+        return TechQueryParseResult.model_validate(payload)

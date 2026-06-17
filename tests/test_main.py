@@ -138,8 +138,13 @@ def test_app_cloud_readiness_endpoint_returns_structured_json(monkeypatch) -> No
         "run_app_cloud_readiness",
         lambda team_name: {
             "app_name": "ride-sharing-app",
-            "overall_status": "UPGRADES_REQUIRED",
-            "summary": "Upgrade Java to 21.",
+            "summary": {
+                "overall_status": "UPGRADES_REQUIRED",
+                "summary": "Upgrade Java to 21.",
+                "blockers": [],
+                "upgrades_required": ["api:Java"],
+                "modernization_recommendations": [],
+            },
             "repos": [],
         },
     )
@@ -148,7 +153,7 @@ def test_app_cloud_readiness_endpoint_returns_structured_json(monkeypatch) -> No
 
     assert response.status_code == 200
     assert response.json()["app_name"] == "ride-sharing-app"
-    assert response.json()["overall_status"] == "UPGRADES_REQUIRED"
+    assert response.json()["summary"]["overall_status"] == "UPGRADES_REQUIRED"
 
 
 def test_app_cloud_readiness_endpoint_returns_404_for_missing_inputs(monkeypatch) -> None:
@@ -184,8 +189,13 @@ def test_assessment_endpoint_returns_combined_payload(monkeypatch) -> None:
             "architecture_analysis": "# Architecture",
             "cloud_readiness": {
                 "app_name": "ride-sharing-app",
-                "overall_status": "READY",
-                "summary": "Cloud-ready.",
+                "summary": {
+                    "overall_status": "READY",
+                    "summary": "Cloud-ready.",
+                    "blockers": [],
+                    "upgrades_required": [],
+                    "modernization_recommendations": [],
+                },
                 "repos": [],
             },
         },
@@ -197,7 +207,7 @@ def test_assessment_endpoint_returns_combined_payload(monkeypatch) -> None:
     payload = response.json()
     assert payload["team_name"] == "cloud-mins-demo/ride-sharing-app-team"
     assert payload["architecture_analysis"] == "# Architecture"
-    assert payload["cloud_readiness"]["overall_status"] == "READY"
+    assert payload["cloud_readiness"]["summary"]["overall_status"] == "READY"
 
 
 def test_assessment_endpoint_returns_400_for_invalid_team(monkeypatch) -> None:

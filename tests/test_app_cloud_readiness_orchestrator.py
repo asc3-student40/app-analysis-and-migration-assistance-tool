@@ -13,8 +13,13 @@ class FakeAgent:
         self.calls.append((app_name, tech_stack, policy))
         return {
             "app_name": app_name,
-            "overall_status": "UPGRADES_REQUIRED",
-            "summary": "Upgrade Java to 21.",
+            "summary": {
+                "overall_status": "UPGRADES_REQUIRED",
+                "summary": "Upgrade Java to 21.",
+                "blockers": [],
+                "upgrades_required": ["api:Java"],
+                "modernization_recommendations": [],
+            },
             "repos": [],
         }
 
@@ -99,7 +104,7 @@ def test_run_app_cloud_readiness_saves_output(tmp_path, monkeypatch) -> None:
         policy_path=policy_path,
     )
 
-    assert result["overall_status"] == "UPGRADES_REQUIRED"
+    assert result["summary"]["overall_status"] == "UPGRADES_REQUIRED"
     output_file = output_dir / "ride-sharing-app_cloud_readiness.json"
     assert output_file.exists()
     assert json.loads(output_file.read_text(encoding="utf-8"))["app_name"] == "ride-sharing-app"
