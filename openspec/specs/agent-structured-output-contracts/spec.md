@@ -1,4 +1,10 @@
-## ADDED Requirements
+## Purpose
+
+Define and enforce shared structured output contracts for analysis and readiness
+agents so downstream rendering and orchestration remain schema-validated and
+deterministic.
+
+## Requirements
 
 ### Requirement: System SHALL define unified validated output schemas for analysis and readiness agents
 The system SHALL define shared Pydantic schemas for architecture analysis and cloud-readiness evaluation so both agents produce reusable and validated data contracts.

@@ -25,18 +25,13 @@ The app also ships a dashboard UI entry route and static artifact serving for UI
 ## Acceptance Criteria
 
 - [ ] API starts successfully and root health endpoint returns status plus active runtime log file.
-- [ ] GET /techstack returns typed, structured results (`RepoTechStackResponse`) with repository tech items.
-- [ ] GET /analyze/{team_name} returns architecture markdown generated from tech stack + docs.
-- [ ] GET /app-cloud-readiness/{team_name} returns model-valid readiness payload with summary and repo evaluations.
-- [ ] GET /tech-query returns clear recommendation text for supported, upgrade-required, unsupported, and unknown cases.
-- [ ] GET /tech-query returns stable deterministic comparison guidance for disjunctive multi-technology prompts (for example, "A or B" / "A vs B").
-- [ ] GET /assessment/{team_name} runs architecture and readiness in parallel and returns combined result with request_id and logs.
-- [ ] GET /dashboard serves dashboard HTML with no-cache headers.
-- [ ] GET /dashboard/mock-results returns discovered PDF/JSON/Markdown output artifacts for mock UI rendering.
-- [ ] Tool-driven agent flows enforce action/input guardrails, retry once on validation failures, and either fall back deterministically (tech-query) or fail clearly (analysis/readiness summary).
-- [ ] Runtime logging writes per-run log files under logs/ with startup/shutdown lifecycle markers.
-- [ ] Test suite passes with coverage reporting enabled.
-- [ ] OpenSpec artifacts stay aligned with implemented behavior.
+- [ ] GET /techstack returns typed, structured results (`RepoTechStackResponse`) with repository technology items.
+- [ ] GET /analyze/{team_name} returns architecture markdown generated from tech stack and docs.
+- [ ] GET /app-cloud-readiness/{team_name} returns a model-valid readiness payload with summary and per-repo evaluations.
+- [ ] GET /tech-query returns stable guidance, including deterministic fallback and disjunctive comparisons (for example, "A or B" / "A vs B").
+- [ ] GET /assessment/{team_name} runs architecture and readiness in parallel and returns a combined result with request_id and logs.
+- [ ] Dashboard endpoints are available: GET /dashboard serves no-cache HTML and GET /dashboard/mock-results returns discovered output artifacts.
+- [ ] Test suite passes and OpenSpec validation remains aligned with implemented behavior.
 
 ## Project Structure
 

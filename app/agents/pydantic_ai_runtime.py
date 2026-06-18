@@ -64,6 +64,12 @@ def request_structured_output(
     temperature: float,
     parser: Callable[[str], TModel] | None = None,
 ) -> TModel:
+    """Request structured model output via OpenAI client or pydantic-ai fallback.
+
+    Uses the OpenAI responses API when a client is provided; otherwise uses a
+    pydantic-ai agent and normalizes returned payloads into ``output_model``.
+    """
+
     if client is not None:
         response = client.responses.create(
             model=model,
@@ -102,6 +108,12 @@ def request_text_output(
     max_output_tokens: int,
     temperature: float,
 ) -> str:
+    """Request text output via OpenAI client or pydantic-ai fallback.
+
+    Returns normalized plain text regardless of whether the backend returns
+    a string, Pydantic model, or JSON-like structure.
+    """
+
     if client is not None:
         response = client.responses.create(
             model=model,

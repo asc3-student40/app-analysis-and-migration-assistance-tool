@@ -9,7 +9,7 @@ a `rapid-peer-review.md` document for this project.
 
 Perform a structured peer review of recent code changes aligned to FedEx RAPID
 Framework control **ITC.009 — Code Review**. The review evaluates six criteria and
-produces a written findings document that a procurement officer or release manager
+produces a written findings document that a product owner or release manager
 can act on directly.
 
 ## Instructions
@@ -47,7 +47,7 @@ For each criterion below, read the relevant files, then assign a rating of
 #### Criterion 1: Modified-File Inventory
 Confirm the file list from Step 1 is complete and that no files outside the
 established project structure were created without authorization (see `AGENTS.md`
-Scope Constraints). Check whether `mock_data/` or `pyproject.toml` were modified
+Scope Constraints). Check whether `app/mock_data/` or `requirements.txt` were modified
 without justification.
 
 #### Criterion 2: Author / Reviewer Separation
@@ -64,10 +64,11 @@ Rate Fail if any of the above are found. Rate Pass if none are present.
 
 #### Criterion 4: Reference Architecture Alignment
 Verify that the implementation follows the project's architectural conventions:
-- Data access only through `data/loader.py`, not direct file reads
-- Agent logic only in `agent.py`; tool logic only in `tools/`
-- Models defined only in `models.py`
-- No circular imports between `agent.py`, `tools/`, `models.py`, and `data/`
+- API endpoint behavior remains aligned with `app/main.py`
+- Agent logic remains under `app/agents/`; orchestrators remain under `app/pipeline/`; tool logic remains under `app/tools/`
+- Structured output models are defined in `app/models/schema.py` and validated in agent finalization paths
+- MCP tool names and argument contracts remain stable in `app/mcp/server.py` unless callers/tests are updated
+- No circular imports between `app/agents/`, `app/tools/`, `app/models/`, and `app/pipeline/`
 - All tool functions have docstrings (required by `AGENTS.md`)
 - Type hints present on all new functions and class attributes
 
@@ -80,10 +81,11 @@ Check that:
 
 #### Criterion 6: Behavioral Scope Compliance
 Verify that the agent's observable behavior matches its specification:
-- `ProcurementRecommendation.decision` is always `approve`, `deny`, or `escalate`
-- `ProcurementRecommendation.rationale` is always a non-empty string
-- Tool errors are caught and surfaced in the recommendation, not silently swallowed
-- No external network calls are made during tests (mock data only)
+- Endpoint contracts for `/techstack`, `/analyze/{team_name:path}`, `/tech-query`, `/app-cloud-readiness/{team_name:path}`, and `/assessment/{team_name:path}` remain intact
+- Repository analysis and cloud-readiness outputs remain model-valid against `app/models/schema.py`
+- Tech-query path preserves deterministic fallback behavior and stable disjunctive comparison behavior (`A or B`, `A vs B`)
+- Tool/orchestration errors are surfaced clearly (not silently swallowed)
+- Tests avoid unintended external network calls and rely on fixtures/mocks as required
 
 ### Step 4 — Write and Save the Review Document
 
@@ -94,7 +96,7 @@ Fill in every field. Do not leave placeholder text.
 # RAPID Peer Review — ITC.009 Code Review
 
 **Control**: ITC.009 — Code Review
-**Project**: Procurement and Vendor Intelligence Agent (Track A)
+**Project**: App Analysis and Migration Assistance Tool
 **Review Date**: <today's date>
 **Author**: <git author name and email>
 **Reviewer**: GitHub Copilot (AI Peer Review) on behalf of <developer name>

@@ -1,136 +1,150 @@
-# Backout Plan - App Analysis and Migration Assistance Tool
+# Backout Plan — App Analysis and Migration Assistance Tool
 
-This plan describes how to safely back out changes for this FastAPI-based capstone app.
+**Control**: ITC.013 — Backout Plan
+**Component**: FastAPI Analysis and Migration Service (Capstone)
+**Repository**: [GitLab repository URL]
+**Last Updated**: [fill in before Session 4 peer review]
+**Prepared By**: [team name]
+
+---
 
 ## 1. Stable Baseline
 
-Update this table whenever a release candidate is validated.
+Fill this section in during Session 4 after the peer review is complete
+and the test suite is passing.
 
 | Field | Value |
 |-------|-------|
-| Last stable commit hash | [fill after green test and coverage run] |
-| Branch | [e.g., main or release branch] |
-| Date validated | |
-| Validated by | |
+| Last stable commit hash | e91a333 |
+| Last stable tag / version | e91a333 |
+| Date of last stable state | 2026-06-18 |
+| Verified | Team peer review + full test pass (`pytest tests/ -v --tb=short --junitxml=docs/test-results.xml`) |
+| Verified By | Sharnya Yerraboina |
 
-## 2. Component Scope
+---
 
-This repository includes:
+## 2. Scope of This Component
 
-- API entrypoint and routes in app/main.py
-- Agents in app/agents/:
-	- repository_analysis_agent.py
-	- app_cloud_readiness_agent.py
-	- tech_query_agent.py
-	- llm_execution.py
-	- pydantic_ai_runtime.py
-- Orchestrators in app/pipeline/
-- MCP server and tool registry in app/mcp/
-- Runtime logging in app/logging/runtime_logger.py
-- Tests in tests/
+This component is a FastAPI application for repository architecture analysis,
+cloud-readiness evaluation, and natural-language tech policy guidance. It reads
+fixture and policy data from `app/mock_data/` and writes generated artifacts
+under `output/`.
+Reverting this component does not affect external databases in capstone context.
 
-Primary user-facing routes impacted by rollbacks:
+**Files owned by this component (reverted on rollback):**
 
-- GET /
-- GET /techstack
-- GET /analyze/{team_name:path}
-- GET /tech-query
-- GET /app-cloud-readiness/{team_name:path}
-- GET /assessment/{team_name:path}
-- GET /dashboard
-- GET /dashboard/mock-results
+- `app/main.py`
+- `app/agents/`
+- `app/pipeline/`
+- `app/tools/`
+- `app/models/schema.py`
+- `app/mcp/`
+- `tests/`
+- `openspec/` (spec files)
+- `docs/rapid-peer-review.md`
+- `docs/test-results.xml`
+- `docs/go-no-go-checklist.md`
+- `backoutPlan.md` (this file)
 
-## 3. Rollback Triggers
+**Files that are read-only and are NOT reverted:**
 
-Initiate rollback when one or more of these occurs after a deployment/update:
+- `app/mock_data/` — reference fixtures/policies; should not be modified by runtime flows
 
-- API returns repeated 5xx for core routes.
-- Agent flows fail to produce model-valid outputs.
-- Required LLM paths (repository analysis synthesis or cloud-readiness summary) fail repeatedly.
-- MCP assessment path fails or hangs consistently.
-- Runtime logging shows repeated orchestration or tool invocation failures.
-- Test suite or coverage gate fails on release branch.
+---
 
-## 4. Revert Procedure
+## 3. Revert Procedure
 
-### Step 1 - Confirm and contain
+### Step 1 — Confirm a revert is needed
 
-1. Reproduce the failure locally from current commit.
-2. If a live app instance is running unstable, stop the server process before code rollback.
-3. Record the failing endpoint and timestamp to correlate with logs under logs/app_run_*.log.
+Before reverting, verify:
 
-### Step 2 - Identify known good target
+- [ ] The issue is reproducible against the current commit (run `pytest tests/ -v`)
+- [ ] The issue is not caused by an external factor (expired API key, network outage, Python version mismatch)
+- [ ] At least one group member has reviewed the failing test output
 
-1. Review recent commits and select last known good commit with passing tests.
-2. Prefer reverting the smallest bad commit set.
+### Step 2 — Identify the target commit
 
-### Step 3 - Apply rollback
+```bash
+git log --oneline -10
+# Identify the last commit where all tests passed
+```
 
-Preferred approach (history-preserving):
+### Step 3 — Revert
 
-1. Run git revert for offending commit(s).
-2. Resolve conflicts.
-3. Push rollback commit.
+**Option A — Revert a specific bad commit (preferred; preserves history):**
 
-Fallback approach (use only with explicit team agreement):
+```bash
+git revert <bad-commit-hash>
+# Git opens an editor for the commit message; save and close
+git push origin <branch-name>
+```
 
-1. Reset branch to known good commit.
-2. Force-push with lease.
+**Option B — Reset to a known-good commit (use only if Option A is not feasible):**
 
-### Step 4 - Post-rollback verification
+```bash
+git reset --hard <known-good-commit-hash>
+git push origin <branch-name> --force-with-lease
+# Note: force-with-lease is safer than --force; it aborts if the remote
+# has commits you haven't seen, preventing accidental data loss
+```
 
-Run the following from repo root:
+### Step 4 — Verify the revert
 
-1. .venv\Scripts\python.exe -m pytest
-2. .venv\Scripts\python.exe -m pytest --cov=app --cov-report=term-missing
+```bash
+# Activate the virtual environment
+.\.venv\Scripts\Activate.ps1
 
-Smoke-check API behavior:
+# Run the full test suite and capture results
+pytest tests/ -v --tb=short --junitxml=docs/test-results.xml
 
-1. Start server with .venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8003
-2. Confirm GET / returns status ok and log file path.
-3. Confirm GET /assessment/{team_name} returns combined payload with request_id and logs.
+# Confirm all tests pass before declaring the revert complete
+```
 
-### Step 5 - Document incident
+### Step 5 — Document the incident
+
+Update this section after completing the revert:
 
 | Field | Value |
 |-------|-------|
-| Incident date/time | |
-| Failed commit(s) | |
-| Rolled back to | |
-| Root cause summary | |
-| Preventive action items | |
-| Owner | |
+| Date of incident | |
+| Reverted from commit | |
+| Reverted to commit | |
+| Root cause | |
+| Follow-up actions | |
 
-## 5. Data and Environment Considerations
+---
 
-- This app primarily reads GitHub and policy/mock inputs; no database migrations are currently required for rollback.
-- If failure is caused by missing or invalid environment values (for example OPENAI_API_KEY, GITHUB_TOKEN, GITHUB_ORG), correct configuration before reverting code.
-- OPENAI_API_KEY is required for repository architecture analysis and cloud-readiness summary generation; missing key is a configuration failure, not necessarily a code regression.
-- Do not modify fixture files in app/mock_data during emergency rollback unless fixture corruption is the root cause.
+## 4. Cross-Impact Statement
 
-## 6. Communication Plan
+This app is advisory and writes no production systems. In the capstone
+context, reverting it affects no downstream teams or services.
 
-Notify these roles immediately when rollback starts:
+If this app is later deployed as a FastAPI service or integrated into a CI/CD
+pipeline, list the consumers here and notify them before reverting:
+
+**Downstream consumers**: None in capstone context.
+[Add here if integrated into a broader pipeline after the capstone.]
+
+---
+
+## 5. Contacts
 
 | Role | Name | Contact |
 |------|------|---------|
-| Incident lead | | |
-| API owner | | |
-| Agent/orchestration owner | | |
-| QA/test owner | | |
+| Release Manager / Decision Maker | AI Tech Team (shared ownership) | |
+| Technical Lead |AI Tech Team (shared implementation ownership) | |
+| Instructor(s) / Supervisor(s) | Chris Penick, Michael Forrester, Ryan Dymek, George Sawyer, Sharad Jaiswal  | |
 
-After rollback, share:
+AI Tech Team contacts:
+| Role | Name | Contact |
+|------|------|---------|
+| AI Tech Team member | Gursahib Singh | |
+| AI Tech Team member | Kathikeyan Gopal| |
+| AI Tech Team member | Manojkumar Velama | |
+| AI Tech Team member | KNicholas Rodriguez | |
+| AI Tech Team member | MSharanya Yerraboina | |
+---
 
-1. Commit hash restored.
-2. Verification evidence (tests, coverage, route smoke checks).
-3. Follow-up fix timeline.
-
-## 7. Definition of Recovery
-
-Rollback is complete only when all are true:
-
-1. Core API routes respond without regression.
-2. Agent outputs validate against existing Pydantic models.
-3. Full test suite passes.
-4. Coverage command completes without new failures.
-5. Incident log table is filled and owners assigned.
+*This document satisfies FedEx RAPID Framework control ITC.013 (Backout Plan).*
+*Update this file before the Session 4 peer review and any time the deployment*
+*or revert procedure changes.*

@@ -1,4 +1,10 @@
-## ADDED Requirements
+## Purpose
+
+Specify deterministic cloud-readiness evaluation behavior and structured output
+contracts for per-technology classification, aggregate status, and summary
+generation.
+
+## Requirements
 
 ### Requirement: Agent SHALL evaluate each extracted technology via registered tools
 The system SHALL evaluate each technology in each repository using the tool registry and classify outcomes as PASS, UPGRADE_REQUIRED, UNSUPPORTED, or UNKNOWN.
