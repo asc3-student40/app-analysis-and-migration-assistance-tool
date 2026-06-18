@@ -1,0 +1,354 @@
+## Repository Analysis Agent
+/opsx-propose
+Extend the project to introduce a repository analysis AI agent that synthesizes tech stack data and unstructured markdown documentation into a structured architecture document.
+
+Update the design to support dynamic mapping between GitHub team names and mock_data folders.
+
+---
+
+Requirements:
+
+1. Team-to-App Mapping Logic:
+- Extract last part of team name
+- Remove "-team"
+- Map to mock_data folder
+
+---
+
+2. RepositoryAnalysisAgent:
+
+- Input:
+  - tech stack JSON
+  - unstructured markdown documents
+
+- Responsibilities:
+  - Analyze and infer:
+    - Overview
+    - Functional Description
+    - Service Composition
+    - Interaction Patterns
+    - Data Flow
+    - Architecture Summary
+    - Key Inferences
+    - Uncertainties
+
+- Output:
+  - Clean Markdown
+  - Include Mermaid diagram
+
+---
+
+3. Prompt Design:
+
+Your task:
+- Analyze and infer the system architecture
+- Identify services and responsibilities
+- Determine interaction patterns
+- Infer data flow
+- Avoid repetition
+- Avoid assumptions
+- Highlight uncertainties
+
+---
+
+Goal:
+A reasoning-based AI agent that converts messy documentation into structured architecture insight.
+
+## Cloud Readiness Agent
+
+/opsx-propose
+Extend the project to introduce a Cloud Readiness Evaluation Agent that evaluates whether an application's tech stack meets minimum requirements for cloud migration.
+
+Introduce lightweight MCP-style tool usage where the agent dynamically selects tools for evaluation.
+
+---
+
+Requirements:
+
+1. For each technology:
+- Check support (supported / unsupported / unknown)
+- Compare version against required baseline
+- Generate recommendation
+
+---
+
+2. Tools:
+- check_tech_support
+- get_minimum_version
+- compare_versions
+- generate_recommendation
+
+---
+
+3. Output:
+- overall status
+- per-tech evaluation
+- recommendations
+
+---
+
+4. Constraints:
+- Use tool registry (no hardcoding)
+- Keep logic modular
+
+---
+
+Goal:
+A tool-driven AI agent that evaluates cloud readiness using policy-based decisions.
+``
+
+## Tech Query Agent
+
+/opsx-propose
+Extend the project to introduce an interactive Tech Query Agent that allows users to query cloud readiness policies dynamically.
+
+---
+
+Supported Queries:
+
+1. Tech + version → evaluate readiness  
+2. Tech only → show recommended version  
+3. List supported technologies  
+4. List unsupported technologies  
+5. Unknown tech → human analysis  
+
+---
+
+Requirements:
+
+- Interpret user query
+- Identify intent
+- Choose tools dynamically (MCP-style)
+- Generate human-readable response
+
+---
+
+Tools:
+- check_tech_support
+- get_minimum_version
+- compare_versions
+- generate_recommendation
+
+---
+
+Output:
+- concise, readable answers
+- status labels:
+  ✅ Supported
+  ⚠️ Upgrade Required
+  ❌ Not Supported
+  ❓ Unknown
+
+---
+
+Goal:
+An MCP-style interactive agent that dynamically answers technology queries using policy knowledge.
+
+## App Cloud Readiness Agent
+
+/opsx-propose
+Extend the project to introduce an App Cloud Readiness Evaluation Agent.
+
+---
+
+Responsibilities:
+
+1. Evaluate each tech:
+- Supported → check version
+- Unsupported → rewrite required
+- Unknown → human analysis
+
+---
+
+2. Aggregate app-level decision:
+
+Rules:
+- Any REWRITE → NOT READY
+- Any UNKNOWN → NEEDS ANALYSIS
+- Any UPGRADE → UPGRADES REQUIRED
+- Else → READY
+
+---
+
+3. Generate reasoning summary (LLM):
+- explain readiness
+- highlight blockers
+- suggest upgrades
+
+---
+
+Output:
+- overall_status
+- summary
+- per-repo evaluations
+
+---
+
+Goal:
+A decision-making agent that determines if an entire application is cloud-ready.
+
+## Pydantic AI Refactor 
+/opsx-propose
+Refactor all agents to use Pydantic AI construction and structured outputs.
+
+IMPORTANT:
+- Maintain all existing functionality exactly
+- Do NOT change logic
+- Only improve structure, validation, and execution
+
+---
+
+Requirements:
+
+1. Use Pydantic models:
+- AgentDecision
+- ArchitectureDoc
+- AppCloudReadiness
+- TechQueryResponse
+
+---
+
+2. LLM interactions:
+- Must return structured outputs
+- validated via Pydantic
+- retry once if invalid
+
+---
+
+3. Guardrails:
+- schema validation
+- fallback on failure
+- safe termination
+
+---
+
+4. Constraints:
+- No changes to tools
+- No change to pipelines
+
+---
+
+Goal:
+Standardize all agents with structured, validated outputs using Pydantic AI.
+
+## LLM-Orchestrated Tool Agent
+
+/opsx-propose
+Refactor existing agents to use an LLM-Orchestrated Tool Execution pattern.
+
+Do NOT change project structure.
+
+---
+
+Objective:
+
+- Replace deterministic logic with LLM-driven decision loop
+- LLM decides tool usage step-by-step
+- Log all reasoning
+
+---
+
+Execution Loop:
+
+Each agent should:
+1. Send state to LLM
+2. Receive:
+   {
+     "thought": "...",
+     "action": "...",
+     "input": {...}
+   }
+3. Log step
+4. If action == "final_answer" → stop
+5. Else:
+   - execute tool
+   - log output
+   - update state
+
+---
+
+Prompt Rule:
+
+"You are an AI agent with tools.
+At each step:
+- think
+- choose one action
+- provide input"
+
+---
+
+Constraints:
+
+- DO NOT change:
+  - tools
+  - registry
+  - extraction logic
+
+- Only change:
+  - agent execution model
+  - logging
+  - prompts
+
+---
+
+Goal:
+Transform agents into fully LLM-orchestrated systems with transparent reasoning and dynamic tool usage.
+
+## Pydantic AI + Guardrails
+
+/opsx-propose
+Refactor agents to use Pydantic AI construction and introduce guardrails.
+
+IMPORTANT:
+- Maintain all existing functionality exactly
+- Do NOT change outputs or logic
+- Only improve structure, validation, and execution
+
+---
+
+Requirements:
+
+1. Pydantic-based LLM outputs:
+- structured models
+- no free-form parsing
+
+---
+
+2. Guardrails:
+
+- Step limit (max_steps)
+- Allowed actions (tool whitelist + final_answer)
+- Input validation
+- Output validation
+- Safe termination on failure
+
+---
+
+3. Logging:
+- step number
+- thought
+- action
+- input
+- tool output
+
+---
+
+4. LLM must:
+- return structured responses
+- follow schema strictly
+- retry once if invalid
+
+---
+
+5. Constraints:
+- Do NOT modify:
+  - tools
+  - tool registry
+  - extraction logic
+
+---
+
+Goal:
+Build safe, structured, and rubric-compliant agents using Pydantic AI with guardrails and full observability.
+``
+

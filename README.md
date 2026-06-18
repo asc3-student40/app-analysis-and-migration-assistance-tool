@@ -7,8 +7,11 @@ repository README content, extracts technology stacks, generates architecture an
 cloud readiness against policy, and answers natural-language technology policy questions.
 
 The app supports both deterministic and LLM-assisted agent flows. Deterministic policy comparison
-remains the baseline source of truth, while LLM paths are used for structured synthesis and
-summarization when configured.
+remains the baseline source of truth for per-technology readiness decisions and tech-query fallback
+behavior. LLM paths are used for repository architecture synthesis and cloud-readiness summary
+generation with typed Pydantic validation and guarded retries. For disjunctive multi-technology
+queries (for example, "A or B for cloud?"), tech-query applies a deterministic comparison guardrail
+to produce stable outputs even when LLM orchestration is enabled.
 
 ## Acceptance Criteria
 
@@ -17,8 +20,9 @@ summarization when configured.
 - [ ] GET /analyze/{team_name} returns architecture markdown generated from tech stack + docs.
 - [ ] GET /app-cloud-readiness/{team_name} returns model-valid readiness payload with summary and repo evaluations.
 - [ ] GET /tech-query returns clear recommendation text for supported, upgrade-required, unsupported, and unknown cases.
+- [ ] GET /tech-query returns stable deterministic comparison guidance for disjunctive multi-technology prompts (for example, "A or B" / "A vs B").
 - [ ] GET /assessment/{team_name} runs architecture and readiness in parallel and returns combined result with request_id and logs.
-- [ ] Tool-driven agent flows handle failures safely and fall back to deterministic behavior where implemented.
+- [ ] Tool-driven agent flows enforce action/input guardrails, retry once on validation failures, and either fall back deterministically (tech-query) or fail clearly (analysis/readiness summary).
 - [ ] Runtime logging writes per-run log files under logs/ with startup/shutdown lifecycle markers.
 - [ ] Test suite passes with coverage reporting enabled.
 - [ ] OpenSpec artifacts stay aligned with implemented behavior.
@@ -62,7 +66,24 @@ pip install -r requirements.txt
 3. Set environment variables as needed:
    - GITHUB_TOKEN
    - GITHUB_ORG (optional for team-slug lookup defaults)
-   - OPENAI_API_KEY (optional for LLM-assisted paths)
+   - OPENAI_API_KEY (required for `/analyze/*` and `/app-cloud-readiness/*`; optional for deterministic-only `/tech-query` mode)
+    - GUARDRAIL_MODE (optional; default `report_only`)
+
+## Guardrail Behavior
+
+The app enforces agent boundary guardrails with schema validation and escalation signaling.
+
+- Input validation:
+   - `tech-query` requests are validated through a typed input schema.
+- Output validation:
+   - Agent decision and structured outputs are validated with Pydantic models.
+- Escalation path:
+   - Out-of-policy or uncertain cases emit explicit guardrail escalation logs.
+
+Default mode is `GUARDRAIL_MODE=report_only`.
+
+- In `report_only`, user-visible outputs remain consistent with current behavior for in-policy requests.
+- Escalation/refusal signals are captured through runtime logs for audit and rubric evidence.
 
 4. Run the API:
 

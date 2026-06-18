@@ -12,7 +12,7 @@
 - Python 3.12 in the local virtual environment.
 - FastAPI for API endpoints.
 - Pydantic v2 models in app/models/schema.py for typed contracts.
-- Optional OpenAI integration for selected agent orchestration/summary paths.
+- OpenAI integration for required repository analysis synthesis and required cloud-readiness summary generation; optional for tech-query orchestration path.
 
 ## API Surface (Source of Truth)
 - Keep endpoint behavior aligned with app/main.py:
@@ -29,9 +29,11 @@
     - Persist markdown outputs to output/{app_name}_architecture.md.
 - Cloud readiness:
     - Keep per-tech evaluation deterministic against policy.
-    - Use LLM only for summary generation when available.
+    - Use LLM as required summary generation stage with schema validation and retry.
+    - Fail clearly if summary generation cannot produce model-valid output.
 - Tech query:
     - Preserve deterministic fallback as baseline behavior.
+    - Keep deterministic multi-technology comparison for disjunctive prompts (for example, "A or B" / "A vs B") so output remains stable.
     - LLM parse/orchestration paths must fail safe and return deterministic output when needed.
 
 ## MCP and Tool Contracts

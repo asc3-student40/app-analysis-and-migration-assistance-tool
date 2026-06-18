@@ -31,8 +31,9 @@ This file reflects the implemented app behavior and keeps the backlog grouped in
 | ID | Role | Need | Acceptance Criteria |
 |----|------|------|---------------------|
 | S4-US-01 | Migration Lead | Evaluate app readiness against cloud policy | `GET /app-cloud-readiness/{team_name}` returns app-level summary and per-repo evaluations |
-| S4-US-02 | Migration Lead | Ensure readiness output is structured and validated | Response conforms to `AppCloudReadinessResponse` shape (`summary`, `repos`, `tech_evaluation`) |
+| S4-US-02 | Migration Lead | Ensure readiness output is structured and validated | Response conforms to `AppCloudReadinessResponse` shape (`summary`, `repos`, `tech_evaluation`) and summary stage is LLM-generated with schema validation and retry |
 | S4-US-03 | Analyst | Ask natural-language policy questions and get direct guidance | `GET /tech-query?query=...` returns plain-text recommendation with support/upgrade/unsupported/unknown outcomes |
+| S4-US-04 | Analyst | Compare multiple technology options in one prompt without unstable drift | Disjunctive prompts (for example, `A or B`, `A vs B`) use deterministic per-technology comparison and return stable comparative guidance |
 
 ## Session 5 - Agentic Orchestration, MCP Tooling, and Assessment
 
@@ -49,7 +50,7 @@ The app currently defines and uses these key models in runtime flows:
 - `RepoTechStackResponse`, `RepoTechStack`, `TechItem` for extraction responses.
 - `ArchitectureDoc` for architecture synthesis validation and rendering.
 - `TechEvaluation`, `RepoEvaluation`, `CloudReadinessSummary`, `AppCloudReadinessResponse` for cloud readiness outcomes.
-- `TechQueryParseResult`, `AgentStepDecision` for tool-oriented query and orchestration behavior.
+- `AppCloudReadiness`, `TechQueryParseResult`, `TechQueryResponse`, and `AgentDecision` for validated summary/query/decision boundaries.
 
 ## Current Endpoint Coverage Map
 

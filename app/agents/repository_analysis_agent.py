@@ -4,7 +4,8 @@ from typing import Any, Dict, List, Optional
 from pydantic import ValidationError
 
 from app.agents.llm_execution import LLMToolExecutionLoop, make_trace_logger
-from app.config import settings
+from app.config import resolve_openai_model, settings
+from app.logging.runtime_logger import log_llm_key_usage_end, log_llm_key_usage_start
 from app.mcp.tool_registry import ToolRegistry
 from app.models.schema import ArchitectureDoc
 from app.tools.analysis_tools import prepare_agent_input
@@ -31,7 +32,9 @@ Rules:
 - Always think before acting
 - Do not skip steps
 - Use tools when necessary
-- Only respond with valid JSON
+- Return output strictly matching the provided schema.
+- Do not include extra text.
+- Only return valid JSON for the defined model.
 - Use 'final_answer' when complete"""
 
 
@@ -81,13 +84,15 @@ Return strictly JSON that matches this schema:
 
 Rules:
 - Do not return markdown, prose, or code fences.
-- Return only valid JSON object.
+- Return output strictly matching the provided schema.
+- Do not include extra text.
+- Only return valid JSON for the defined model.
 - `mermaid_diagram` must contain only mermaid graph/flowchart body lines (no fenced code block)."""
 
 
 class RepositoryAnalysisAgent:
-    def __init__(self, model: str = "gpt-4.1-mini", client: Optional[Any] = None, request_id: str | None = None) -> None:
-        self.model = model
+    def __init__(self, model: str | None = None, client: Optional[Any] = None, request_id: str | None = None) -> None:
+        self.model = model or resolve_openai_model("gpt-4.1-mini")
         self.client = client
         self.request_id = request_id
 
@@ -120,6 +125,13 @@ class RepositoryAnalysisAgent:
             current_state["architecture_payload"] = payload
             return {"result": "synthesized", "keys": sorted(payload.keys())}
 
+        def validate_tool_input(action: str, action_input: dict[str, Any], _: dict[str, Any]) -> tuple[bool, str | None]:
+            if action != "synthesize_architecture":
+                return False, f"unsupported action '{action}'"
+            if not isinstance(action_input, dict):
+                return False, "synthesize_architecture input must be a JSON object"
+            return True, None
+
         def finalize(current_state: dict[str, Any]) -> ArchitectureDoc:
             payload = current_state.get("architecture_payload")
             if not isinstance(payload, dict):
@@ -127,6 +139,9 @@ class RepositoryAnalysisAgent:
             return ArchitectureDoc.model_validate(payload)
 
         def fallback(_: dict[str, Any]) -> ArchitectureDoc:
+            logger(
+                f"[guardrail] stage=orchestration decision=escalate reason=nonconverged_analysis mode={settings.GUARDRAIL_MODE}"
+            )
             raise RuntimeError("Repository architecture analysis failed: LLM orchestration did not converge.")
 
         def user_prompt_builder(current_state: dict[str, Any], available_tools: list[str]) -> str:
@@ -152,42 +167,41 @@ class RepositoryAnalysisAgent:
                 finalize=finalize,
                 fallback=fallback,
                 user_prompt_builder=user_prompt_builder,
+                validate_tool_input=validate_tool_input,
             )
         except ValidationError as exc:
             raise RuntimeError(f"Repository architecture analysis failed: {exc}") from exc
         except Exception as exc:
             raise RuntimeError(f"Repository architecture analysis failed: {exc}") from exc
 
-    @staticmethod
-    def _parse_architecture_document(output_text: str) -> ArchitectureDoc:
-        cleaned = output_text.strip()
-        if cleaned.startswith("```"):
-            cleaned = cleaned.strip("`")
-            cleaned = cleaned.replace("json", "", 1).strip()
-
-        payload = json.loads(cleaned)
-        return ArchitectureDoc.model_validate(payload)
-
     def _synthesize_architecture_payload(self, client: Any, agent_input: Dict[str, Any]) -> Dict[str, Any]:
         last_error: Exception | None = None
         for attempt in range(2):
             try:
-                response = client.responses.create(
+                log_llm_key_usage_start(
+                    stage="repository_architecture_synthesis",
                     model=self.model,
-                    input=[
-                        {"role": "system", "content": ARCHITECTURE_SYNTHESIS_PROMPT},
-                        {"role": "user", "content": self._format_user_input(agent_input)},
-                    ],
-                    temperature=0,
-                    max_output_tokens=2500,
+                    configured_model=settings.AI_MODEL,
                 )
+                try:
+                    response = client.responses.create(
+                        model=self.model,
+                        input=[
+                            {"role": "system", "content": ARCHITECTURE_SYNTHESIS_PROMPT},
+                            {"role": "user", "content": self._format_user_input(agent_input)},
+                        ],
+                        temperature=0,
+                        max_output_tokens=2500,
+                    )
+                finally:
+                    log_llm_key_usage_end(stage="repository_architecture_synthesis", model=self.model)
 
                 output_text = (getattr(response, "output_text", None) or "").strip()
                 if not output_text:
                     raise RuntimeError("OpenAI returned no structured output.")
 
-                return self._parse_architecture_document(output_text).model_dump()
-            except (ValidationError, json.JSONDecodeError, RuntimeError) as exc:
+                return ArchitectureDoc.model_validate_json(output_text).model_dump()
+            except (ValidationError, RuntimeError) as exc:
                 last_error = exc
                 if attempt == 1:
                     break

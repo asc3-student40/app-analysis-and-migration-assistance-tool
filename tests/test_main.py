@@ -76,6 +76,34 @@ def test_techstack_endpoint_returns_502_when_github_lookup_fails(monkeypatch) ->
     assert "GitHub lookup failed" in response.json()["detail"]
 
 
+def test_techstack_endpoint_logs_github_lookup_repo_list_and_evaluation(monkeypatch) -> None:
+    messages: list[str] = []
+
+    monkeypatch.setattr(main.settings, "GITHUB_ORG", "example-org")
+    monkeypatch.setattr(
+        main,
+        "fetch_repo_readmes_for_team",
+        lambda org_name, team_slug: [
+            {"repo_name": "api", "readme": "# API", "error": None},
+            {"repo_name": "worker", "readme": "# Worker", "error": None},
+        ],
+    )
+    monkeypatch.setattr(
+        main,
+        "extract_tech_stack_hybrid",
+        lambda readme: [{"name": "FastAPI", "version": "0.115"}],
+    )
+    monkeypatch.setattr(main, "log_runtime_message", lambda message: messages.append(message))
+
+    response = client.get("/techstack", params={"team": "platform-team"})
+
+    assert response.status_code == 200
+    assert any("github_lookup mode=team" in message for message in messages)
+    assert any("repos_identified" in message and "api" in message and "worker" in message for message in messages)
+    assert any("evaluating the techstack for 'api'" in message for message in messages)
+    assert any("evaluating the techstack for 'worker'" in message for message in messages)
+
+
 def test_analyze_endpoint_returns_generated_markdown(monkeypatch) -> None:
     monkeypatch.setattr(main, "run_repository_analysis", lambda team_name: "# Overview")
 

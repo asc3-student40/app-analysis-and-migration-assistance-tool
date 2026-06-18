@@ -81,3 +81,20 @@ def get_current_log_file() -> str | None:
     if _log_file_path is None:
         return None
     return str(_log_file_path)
+
+
+def log_llm_key_usage_start(*, stage: str, model: str, configured_model: str | None = None) -> None:
+    """Log the beginning of an OpenAI credential-scoped model invocation."""
+    configured = configured_model or "<unset>"
+    log_runtime_message(
+        f"[llm-usage] stage={stage} provider=openai credential=OPENAI_API_KEY status=engaged "
+        f"model_in_use='{model}' configured_ai_model='{configured}'"
+    )
+
+
+def log_llm_key_usage_end(*, stage: str, model: str) -> None:
+    """Log completion of an OpenAI credential-scoped model invocation."""
+    log_runtime_message(
+        f"[llm-usage] stage={stage} provider=openai credential=OPENAI_API_KEY status=completed "
+        f"message='OpenAI credential usage completed for this model invocation.' model_in_use='{model}'"
+    )

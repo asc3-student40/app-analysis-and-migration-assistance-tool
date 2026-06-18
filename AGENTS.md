@@ -19,9 +19,11 @@ These instructions apply to autonomous agent work in this repository.
   - Uses an LLM tool-execution loop and must fail clearly when required synthesis output is missing or invalid.
 - AppCloudReadinessAgent:
   - Performs deterministic per-technology evaluation against policy.
-  - Uses LLM only for summary generation when API key is available.
+  - Uses LLM for summary generation as a required stage and validates summary output against schema.
+  - Must fail clearly when summary generation cannot be produced as model-valid output after retry.
 - TechQueryAgent:
   - Supports deterministic baseline behavior and optional LLM-orchestrated flow.
+  - Uses deterministic multi-technology comparison for disjunctive queries (for example, "A or B", "A vs B") to avoid unstable single-entity collapse.
   - Must always fall back safely to deterministic behavior on orchestration failures.
 
 ## MCP and Tooling Expectations

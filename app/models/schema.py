@@ -1,6 +1,6 @@
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class TechItem(BaseModel):
@@ -59,6 +59,10 @@ class AppCloudReadinessResponse(BaseModel):
     repos: List[RepoEvaluation] = Field(default_factory=list)
 
 
+class AppCloudReadiness(AppCloudReadinessResponse):
+    """Alias model for internal agent boundaries without changing response shape."""
+
+
 class LLMTechItem(BaseModel):
     name: str
     version: Optional[str] = None
@@ -70,7 +74,26 @@ class TechQueryParseResult(BaseModel):
     version: Optional[str] = None
 
 
+class TechQueryInput(BaseModel):
+    query: str
+
+    @field_validator("query")
+    @classmethod
+    def _validate_query(cls, value: str) -> str:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("Query is required")
+        return value
+
+
+class TechQueryResponse(BaseModel):
+    response: str
+
+
 class AgentStepDecision(BaseModel):
     thought: str
     action: str
     input: dict = Field(default_factory=dict)
+
+
+class AgentDecision(AgentStepDecision):
+    """Canonical agent decision model used for structured LLM orchestration."""

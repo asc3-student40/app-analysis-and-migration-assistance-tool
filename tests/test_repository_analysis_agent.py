@@ -56,10 +56,10 @@ def test_agent_calls_openai_with_structured_prompt() -> None:
     synth_call = client.responses.calls[1]
     assert isinstance(result, ArchitectureDoc)
     assert result.app_name == "ride-sharing-app"
-    assert decision_call["model"] == "gpt-4.1-mini"
+    assert decision_call["model"] == agent.model
     assert decision_call["temperature"] == 0
     assert decision_call["input"][0] == {"role": "system", "content": SYSTEM_PROMPT}
-    assert synth_call["model"] == "gpt-4.1-mini"
+    assert synth_call["model"] == agent.model
     assert "Structured tech stack JSON" in synth_call["input"][1]["content"]
     assert "# Ride service" in synth_call["input"][1]["content"]
 
@@ -86,3 +86,32 @@ def test_agent_retries_once_when_output_is_not_valid_json() -> None:
 
     assert result.app_name == "ride-sharing-app"
     assert len(client.responses.calls) == 4
+
+
+def test_agent_falls_back_when_action_is_invalid_after_retry() -> None:
+    client = FakeClient(
+        [
+            '{"thought":"Try unknown","action":"unknown_tool","input":{}}',
+            '{"thought":"Still unknown","action":"unknown_tool","input":{}}',
+        ]
+    )
+    agent = RepositoryAnalysisAgent(client=client)
+
+    with pytest.raises(RuntimeError, match="did not converge"):
+        agent.generate_architecture_document({"team": "example/team"}, ["docs"])
+
+
+def test_repository_fallback_logs_guardrail_escalation(capsys) -> None:
+    client = FakeClient(
+        [
+            '{"thought":"Try unknown","action":"unknown_tool","input":{}}',
+            '{"thought":"Still unknown","action":"unknown_tool","input":{}}',
+        ]
+    )
+    agent = RepositoryAnalysisAgent(client=client)
+
+    with pytest.raises(RuntimeError, match="did not converge"):
+        agent.generate_architecture_document({"team": "example/team"}, ["docs"])
+
+    captured = capsys.readouterr()
+    assert "[guardrail] stage=orchestration decision=escalate reason=nonconverged_analysis" in captured.out

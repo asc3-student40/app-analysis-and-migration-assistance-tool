@@ -43,6 +43,7 @@ Initiate rollback when one or more of these occurs after a deployment/update:
 
 - API returns repeated 5xx for core routes.
 - Agent flows fail to produce model-valid outputs.
+- Required LLM paths (repository analysis synthesis or cloud-readiness summary) fail repeatedly.
 - MCP assessment path fails or hangs consistently.
 - Runtime logging shows repeated orchestration or tool invocation failures.
 - Test suite or coverage gate fails on release branch.
@@ -101,6 +102,7 @@ Smoke-check API behavior:
 
 - This app primarily reads GitHub and policy/mock inputs; no database migrations are currently required for rollback.
 - If failure is caused by missing or invalid environment values (for example OPENAI_API_KEY, GITHUB_TOKEN, GITHUB_ORG), correct configuration before reverting code.
+- OPENAI_API_KEY is required for repository architecture analysis and cloud-readiness summary generation; missing key is a configuration failure, not necessarily a code regression.
 - Do not modify fixture files in app/mock_data during emergency rollback unless fixture corruption is the root cause.
 
 ## 6. Communication Plan

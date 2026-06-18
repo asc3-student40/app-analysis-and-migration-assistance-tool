@@ -3,7 +3,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import ValidationError, TypeAdapter
 
-from app.config import settings
+from app.config import resolve_openai_model, settings
+from app.logging.runtime_logger import log_llm_key_usage_end, log_llm_key_usage_start
 from app.models.schema import LLMTechItem
 
 
@@ -50,15 +51,24 @@ def extract_tech_stack_llm(readme: str, client: Any | None = None) -> List[Dict[
 
     for _ in range(2):
         try:
-            response = llm_client.responses.create(
-                model="gpt-4.1-mini",
-                input=[
-                    {"role": "system", "content": PROMPT},
-                    {"role": "user", "content": readme},
-                ],
-                max_output_tokens=500,
-                temperature=0,
+            model_name = resolve_openai_model("gpt-4.1-mini")
+            log_llm_key_usage_start(
+                stage="techstack_extraction",
+                model=model_name,
+                configured_model=settings.AI_MODEL,
             )
+            try:
+                response = llm_client.responses.create(
+                    model=model_name,
+                    input=[
+                        {"role": "system", "content": PROMPT},
+                        {"role": "user", "content": readme},
+                    ],
+                    max_output_tokens=500,
+                    temperature=0,
+                )
+            finally:
+                log_llm_key_usage_end(stage="techstack_extraction", model=model_name)
             raw_text = (response.output_text or "").strip()
         except Exception:
             continue
