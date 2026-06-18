@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assessment Dashboard</title>
+  <link rel="stylesheet" href="/dashboard-assets/dashboard.css">
+</head>
+<body>
+  <header class="hero">
+    <h1>Assessment Dashboard</h1>
+    <p>Run full assessment workflows and inspect architecture and cloud-readiness outputs.</p>
+  </header>
+
+  <main class="layout">
+    <section class="panel" id="inputs-panel">
+      <h2>Inputs</h2>
+      <label for="team-name">Team Name</label>
+      <input id="team-name" type="text" placeholder="cloud-mins-demo/ride-sharing-app-team">
+      <div class="actions">
+        <button id="run-full-report">Run Full Report</button>
+      </div>
+      <p id="validation-status" class="muted">Enter a team name to begin.</p>
+      <p id="action-status" class="muted"></p>
+    </section>
+
+    <section class="panel" id="progress-panel">
+      <h2>Progress</h2>
+      <div class="progress-shell" aria-label="Assessment progress">
+        <div id="progress-bar" class="progress-bar" style="width:0%"></div>
+      </div>
+      <ul id="stage-checklist" class="stage-list"></ul>
+    </section>
+
+    <section class="panel" id="empty-state">
+      <h2>Empty State</h2>
+      <p>No report has been run yet.</p>
+    </section>
+
+    <section class="panel hidden" id="summary-section">
+      <h2>Assessment Highlight</h2>
+      <div id="confidence-box" class="confidence-box">
+        <p class="confidence-label">Confidence Score</p>
+        <p class="confidence-score"><span id="confidence-score">80</span>/100</p>
+        <p id="confidence-rationale" class="confidence-rationale"></p>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="repos-section">
+      <h2>Result Files</h2>
+      <div id="result-files" class="file-grid">
+        <article class="file-card">
+          <h3>PDF Report</h3>
+          <iframe id="pdf-viewer" title="PDF report" class="pdf-viewer"></iframe>
+          <p id="pdf-fallback" class="muted hidden">No PDF file found in output folder.</p>
+        </article>
+
+        <article class="file-card">
+          <h3>Cloud Readiness JSON</h3>
+          <pre id="json-preview" class="json-preview"></pre>
+          <p id="json-fallback" class="muted hidden">No JSON file found in output folder.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="error-section">
+      <h2>Error</h2>
+      <pre id="error-message"></pre>
+    </section>
+  </main>
+
+  <script src="/dashboard-assets/dashboard.js"></script>
+</body>
+</html>

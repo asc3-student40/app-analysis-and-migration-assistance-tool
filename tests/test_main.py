@@ -251,3 +251,43 @@ def test_assessment_endpoint_returns_400_for_invalid_team(monkeypatch) -> None:
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Team name is required"
+
+
+def test_dashboard_entry_route_serves_html_with_no_cache_headers() -> None:
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "no-store" in response.headers.get("cache-control", "")
+    assert response.headers.get("pragma") == "no-cache"
+    assert response.headers.get("expires") == "0"
+
+
+def test_dashboard_assets_route_serves_required_static_files() -> None:
+    for asset in ["index.html", "dashboard.css", "dashboard.js", "apiClient.js"]:
+        response = client.get(f"/dashboard-assets/{asset}")
+        assert response.status_code == 200
+
+
+def test_dashboard_mock_results_returns_output_files_listing() -> None:
+    response = client.get("/dashboard/mock-results", params={"team": "cloud-mins-demo/ride-sharing-app-team"})
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert "pdf_files" in payload
+    assert "json_files" in payload
+    assert "markdown_files" in payload
+    assert isinstance(payload["pdf_files"], list)
+    assert isinstance(payload["json_files"], list)
+    assert isinstance(payload["markdown_files"], list)
+
+
+def test_dashboard_mock_results_defaults_have_dashboard_output_urls_when_available() -> None:
+    response = client.get("/dashboard/mock-results")
+
+    assert response.status_code == 200
+    payload = response.json()
+    if payload.get("default_pdf"):
+        assert payload["default_pdf_url"].startswith("/dashboard-output/")
+    if payload.get("default_json"):
+        assert payload["default_json_url"].startswith("/dashboard-output/")

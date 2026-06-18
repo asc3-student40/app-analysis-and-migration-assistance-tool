@@ -65,3 +65,29 @@
 - Avoid modifying app/mock_data fixtures unless the task explicitly asks for fixture updates.
 - Align implementation with OpenSpec artifacts under openspec/.
 - Keep AGENTS.md and user-stories.md consistent with current implementation.
+
+## RAPID DevSecOps Conventions
+
+### ITC.014 — Requirements Traceability
+Every commit message must reference the applicable user story from `user-stories.md`.
+
+Format: `[US-XXX] Short description of change`
+Example: `[US-001] Implement check_budget with overage detection`
+
+A commit that touches multiple stories may reference both: `[US-001][US-005] Add budget overage to rationale`
+
+### ITC.003 — Test Execution Records
+Run the test suite with results capture before every code review and Go/No-Go:
+
+```
+pytest tests/ -v --tb=short --junitxml=docs/test-results.xml
+```
+
+Commit `docs/test-results.xml` alongside the code under review. This file is the
+ITC.003-compliant test execution record.
+
+### ITC.013 — Backout Plan
+`backoutPlan.md` at the repository root is a living document. Update it:
+- Before the Session 4 peer review (fill in stable baseline commit hash and contacts)
+- Whenever the revert procedure or deployment approach changes
+

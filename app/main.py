@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.extraction.hybrid import extract_tech_stack_hybrid
@@ -13,6 +16,9 @@ from app.pipeline.repository_analysis_orchestrator import run_repository_analysi
 from app.pipeline.tech_query_orchestrator import run_tech_query
 
 
+DASHBOARD_ASSETS_DIR = Path(__file__).resolve().parent / "dashboard_assets"
+OUTPUT_DIR = Path(__file__).resolve().parents[1] / "output"
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -24,6 +30,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="GitHub Tech Stack Extractor", lifespan=lifespan)
+app.mount("/dashboard-assets", StaticFiles(directory=str(DASHBOARD_ASSETS_DIR)), name="dashboard-assets")
+app.mount("/dashboard-output", StaticFiles(directory=str(OUTPUT_DIR)), name="dashboard-output")
 
 
 @app.get("/")
@@ -32,6 +40,47 @@ def health() -> dict:
         "status": "ok",
         "message": "GitHub tech stack extractor is running.",
         "log_file": get_current_log_file(),
+    }
+
+
+@app.get("/dashboard")
+def dashboard() -> Response:
+    index_path = DASHBOARD_ASSETS_DIR / "index.html"
+    if not index_path.exists():
+        raise HTTPException(status_code=404, detail="Dashboard entry file not found")
+
+    response = FileResponse(index_path)
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
+
+
+@app.get("/dashboard/mock-results")
+def dashboard_mock_results(team: str = Query("", description="Team name for mock dashboard context")) -> dict:
+    if not OUTPUT_DIR.exists():
+        raise HTTPException(status_code=404, detail="Output directory not found")
+
+    files = sorted([item for item in OUTPUT_DIR.iterdir() if item.is_file()], key=lambda item: item.name.lower())
+    pdf_files = [item.name for item in files if item.suffix.lower() == ".pdf"]
+    json_files = [item.name for item in files if item.suffix.lower() == ".json"]
+    markdown_files = [item.name for item in files if item.suffix.lower() in {".md", ".markdown"}]
+
+    default_pdf = pdf_files[0] if pdf_files else None
+    default_json = json_files[0] if json_files else None
+    default_markdown = markdown_files[0] if markdown_files else None
+
+    return {
+        "team_name": team,
+        "default_pdf": default_pdf,
+        "default_pdf_url": f"/dashboard-output/{default_pdf}" if default_pdf else None,
+        "default_json": default_json,
+        "default_json_url": f"/dashboard-output/{default_json}" if default_json else None,
+        "default_markdown": default_markdown,
+        "default_markdown_url": f"/dashboard-output/{default_markdown}" if default_markdown else None,
+        "pdf_files": pdf_files,
+        "json_files": json_files,
+        "markdown_files": markdown_files,
     }
 
 
