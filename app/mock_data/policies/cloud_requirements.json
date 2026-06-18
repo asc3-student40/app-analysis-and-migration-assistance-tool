@@ -1,0 +1,132 @@
+{
+  "supported_tech": {
+    "Java": { "min_version": "21", "category": "backend" },
+    "Spring": { "min_version": "6.1", "category": "framework" },
+    "Spring Boot": { "min_version": "3.3", "category": "framework" },
+    "Spring MVC": { "min_version": "6.1", "category": "framework" },
+    "Spring Data JPA": { "min_version": "3.3", "category": "framework" },
+    "Hibernate": { "min_version": "6.4", "category": "orm" },
+    "Maven": { "min_version": "3.9", "category": "build" },
+    "Gradle": { "min_version": "8.7", "category": "build" },
+
+    "React": { "min_version": "18.3", "category": "frontend" },
+    "Next.js": { "min_version": "14.2", "category": "frontend" },
+    "Vue.js": { "min_version": "3.4", "category": "frontend" },
+    "Angular": { "min_version": "17", "category": "frontend" },
+    "Svelte": { "min_version": "4.2", "category": "frontend" },
+
+    "Node.js": { "min_version": "20", "category": "backend" },
+    "Python": { "min_version": "3.11", "category": "backend" },
+    "Go": { "min_version": "1.22", "category": "backend" },
+    "Rust": { "min_version": "1.78", "category": "backend" },
+    "C#": { "min_version": "12.0", "category": "backend" },
+    ".NET": { "min_version": "8.0", "category": "backend" },
+
+    "AWS": { "min_version": "latest", "category": "cloud" },
+    "AWS CLI": { "min_version": "2.15", "category": "cloud" },
+    "Azure": { "min_version": "latest", "category": "cloud" },
+    "GCP": { "min_version": "latest", "category": "cloud" },
+
+    "Docker": { "min_version": "24", "category": "devops" },
+    "Kubernetes": { "min_version": "1.28", "category": "devops" },
+    "Terraform": { "min_version": "1.7", "category": "devops" },
+    "AWS Provider": { "min_version": "5.0", "category": "devops" },
+
+    "TypeScript": { "min_version": "5.4", "category": "language" },
+    "JavaScript": { "min_version": "ES2021", "category": "language" },
+
+    "dotenv": { "min_version": "16", "category": "utility" },
+
+    "FastAPI": { "min_version": "0.110", "category": "framework" },
+    "Django": { "min_version": "4.2", "category": "framework" },
+    "Flask": { "min_version": "3.0", "category": "framework" },
+    "Express": { "min_version": "4.19", "category": "framework" },
+    "Express.js": { "min_version": "4.19", "category": "framework" },
+    "NestJS": { "min_version": "10", "category": "framework" },
+
+    "PostgreSQL": { "min_version": "14", "category": "database" },
+    "MySQL": { "min_version": "8.0", "category": "database" },
+    "MongoDB": { "min_version": "6.0", "category": "database" },
+    "Redis": { "min_version": "7.0", "category": "database" },
+
+    "GraphQL": { "min_version": "16", "category": "api" },
+
+    "JUnit": { "min_version": "5.9", "category": "testing" },
+    "Pytest": { "min_version": "7.4", "category": "testing" },
+    "Jest": { "min_version": "29", "category": "testing" },
+    "Postman": { "min_version": "10", "category": "testing" },
+
+    "kafka-node": { "min_version": "5.0", "category": "messaging" },
+    "Winston": { "min_version": "3.8", "category": "logging" },
+    "AWS SDK for JavaScript": { "min_version": "3.400", "category": "cloud" },
+    "nodemon": { "min_version": "3.0", "category": "developer-tools" },
+
+    "Kafka": { "min_version": "3.5", "category": "messaging" },
+    "RabbitMQ": { "min_version": "3.12", "category": "messaging" },
+
+    "GitHub Actions": { "min_version": "v4", "category": "ci-cd" }
+  },
+
+  "unsupported_tech": {
+    "Java EE": {
+      "reason": "Legacy J2EE architecture not suited for cloud-native deployment"
+    },
+    "Struts": {
+      "reason": "Deprecated framework, requires rewrite using modern frameworks"
+    },
+    "JSP": {
+      "reason": "Outdated server-side rendering, replace with modern frontend frameworks"
+    },
+    "ASP.NET Web Forms": {
+      "reason": "Not cloud-native, migrate to .NET Core / modern SPA architecture"
+    },
+    "Silverlight": {
+      "reason": "Deprecated technology, requires complete rewrite"
+    },
+    "Flash": {
+      "reason": "Unsupported and deprecated"
+    },
+    "CORBA": {
+      "reason": "Rigid communication model, replace with REST or gRPC"
+    },
+    "COBOL": {
+      "reason": "Tightly coupled to mainframe systems, requires modernization"
+    },
+    "WebSphere": {
+      "reason": "Heavyweight application server, not suitable for containerized environments"
+    },
+    "WebLogic": {
+      "reason": "Legacy monolithic deployment model"
+    },
+    ".NET Framework": {
+      "reason": "Upgrade required to .NET 8+ for cloud compatibility"
+    },
+    "Oracle Forms": {
+      "reason": "Replace with modern web-based UI frameworks"
+    },
+    "IBM MQ (legacy)": {
+      "reason": "Replace with modern messaging systems like Kafka"
+    },
+    "JSF": {
+      "reason": "Outdated UI framework, migrate to modern frontend frameworks"
+    },
+    "EJB": {
+      "reason": "Heavy enterprise pattern, replace with microservices"
+    },
+    "Mainframe DB2": {
+      "reason": "Requires migration to cloud-native databases"
+    },
+    "Flat Files": {
+      "reason": "Not scalable, replace with managed databases"
+    },
+    "jQuery monolith": {
+      "reason": "Replace with modern frontend frameworks like React"
+    },
+    "Hierarchical DB": {
+      "reason": "Not compatible with modern cloud architectures"
+    },
+    "SOAP (legacy-heavy usage)": {
+      "reason": "Replace with REST or gRPC APIs"
+    }
+  }
+}
