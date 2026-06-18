@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.agents.llm_execution import make_trace_logger
+from app.agents.pydantic_ai_runtime import build_agent_handle, request_text_output
 from app.config import resolve_openai_model, settings
 from app.logging.runtime_logger import log_llm_key_usage_end, log_llm_key_usage_start
 from app.mcp.tool_registry import ToolRegistry
@@ -44,6 +45,11 @@ class AppCloudReadinessAgent:
         self.client = client
         self.enable_orchestration = enable_orchestration
         self.request_id = request_id
+        self._summary_agent = build_agent_handle(
+            model=self.model,
+            system_prompt=SUMMARY_PROMPT,
+            output_type=str,
+        )
 
     def evaluate_app(self, app_name: str, tech_stack: dict[str, Any], policy: dict[str, Any]) -> dict[str, Any]:
         logger = make_trace_logger("cloud_readiness", self.request_id)
@@ -329,19 +335,16 @@ class AppCloudReadinessAgent:
                     configured_model=settings.AI_MODEL,
                 )
                 try:
-                    response = client.responses.create(
+                    output_text = request_text_output(
                         model=self.model,
-                        input=[
-                            {"role": "system", "content": SUMMARY_PROMPT},
-                            {"role": "user", "content": json.dumps(payload, indent=2)},
-                        ],
+                        system_prompt=SUMMARY_PROMPT,
+                        user_prompt=json.dumps(payload, indent=2),
+                        client=client,
                         temperature=0,
                         max_output_tokens=1200,
                     )
                 finally:
                     log_llm_key_usage_end(stage="cloud_readiness_summary", model=self.model)
-
-                output_text = (getattr(response, "output_text", None) or "").strip()
                 if not output_text:
                     raise RuntimeError("OpenAI returned no structured summary output.")
 

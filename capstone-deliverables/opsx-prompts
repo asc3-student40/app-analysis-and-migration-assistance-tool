@@ -352,3 +352,80 @@ Goal:
 Build safe, structured, and rubric-compliant agents using Pydantic AI with guardrails and full observability.
 ``
 
+## replicate-dashboard-ui-with-behavior-parity
+I want to create a new OpenSpec change proposal.
+
+Change title: replicate-dashboard-ui-with-behavior-parity
+
+Context:
+We have an existing FastAPI dashboard implementation that must be replicated as-is in another app. I need parity in routes, static asset serving, frontend structure, runtime behavior, progress tracking, and rendering.
+
+Please generate a complete OpenSpec proposal with:
+1. Problem statement
+2. Goals and non-goals
+3. Requirements (functional and non-functional)
+4. Technical design
+5. Task breakdown
+6. Acceptance criteria
+7. Test plan
+8. Risks and mitigations
+9. Rollback/backout plan
+10. Migration notes if endpoint adapters are required
+
+Required behavior and scope:
+- Backend route and static serving parity:
+  - GET /dashboard serves index with no-cache headers
+  - /dashboard-assets serves static files
+- Frontend assets:
+  - index.html
+  - dashboard.css
+  - dashboard.js
+  - apiClient.js
+- Endpoint contract parity for dashboard interactions:
+  - GET /assessment/{team_name}
+  - POST /assessment/start/{team_name}
+  - GET /assessment/status/{request_id}
+  - GET /analyze/{team_name}
+  - GET /app-cloud-readiness/{team_name}
+  - GET /techstack?team=...
+  - GET /tech-query?query=...
+- If target app uses different routes, include adapter endpoints that preserve this contract.
+- UI sections must match:
+  - Header/hero
+  - Inputs and Run Full Report action
+  - Validation + action status
+  - Progress bar + staged checklist
+  - Empty state
+  - Cloud Readiness Summary with metrics and security findings
+  - Repository breakdown with filter/sort
+  - Architecture markdown + Mermaid diagram
+  - Error section
+- Frontend behavior parity:
+  - centralized state object
+  - disable actions while loading
+  - robust error extraction and display
+  - polling status every ~500ms, timeout at 8 minutes
+  - parse [stage=...] log markers and map to stage checklist
+  - clear stale data before each new run
+- Rendering dependencies:
+  - marked for markdown
+  - Mermaid for diagrams
+- Quality:
+  - add/update tests for dashboard route, static serving, and adapter endpoints
+  - deterministic behavior preferred where possible
+
+Output format expectations:
+- Provide proposal artifacts in OpenSpec style with clear headings
+- Include a task list that is implementation-ready and ordered
+- Include explicit acceptance tests that can be automated
+- Keep scope minimal and focused on parity, not redesign
+
+If helpful, I can also give you a stricter opsx-propose variant that forces exact artifact filenames and task IDs.
+
+Basically i am adding ui, which shows the work /assessment endpoint does visually
+
+## Rebuild agents with pydantic ai preserving io
+
+Use pydantic-ai for all agents construction. may be build them again from scratch using. this. Also preserve functionality. the functionality ,input and output shouldn't change. only agent construction changes. remove unecessary files and don't add unnecessary files.
+
+If you want, I can also give you a shortened copy-paste version of each prompt (cleaned grammar, same intent).

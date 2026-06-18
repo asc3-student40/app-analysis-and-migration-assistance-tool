@@ -6,6 +6,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.agents.pydantic_ai_runtime import build_agent_handle, request_structured_output
 from app.config import settings
 from app.logging.runtime_logger import log_runtime_message
 from app.logging.runtime_logger import log_llm_key_usage_end, log_llm_key_usage_start
@@ -33,7 +34,7 @@ class LLMToolExecutionLoop:
         self,
         *,
         model: str,
-        client: Any,
+        client: Any | None,
         system_prompt: str,
         available_tools: list[str],
         max_steps: int = 8,
@@ -45,6 +46,11 @@ class LLMToolExecutionLoop:
         self.available_tools = sorted(set(available_tools))
         self.max_steps = max_steps
         self.logger = logger or print
+        self._decision_agent = build_agent_handle(
+            model=self.model,
+            system_prompt=self.system_prompt,
+            output_type=AgentDecision,
+        )
 
     def run(
         self,
@@ -169,61 +175,34 @@ class LLMToolExecutionLoop:
     ) -> AgentDecision | None:
         for _ in range(2):
             try:
+                user_prompt = user_prompt_builder(state, self.available_tools)
                 log_llm_key_usage_start(
                     stage="agent_decision_loop",
                     model=self.model,
                     configured_model=settings.AI_MODEL,
                 )
                 try:
-                    response = self.client.responses.create(
+                    return request_structured_output(
                         model=self.model,
-                        input=[
-                            {"role": "system", "content": self.system_prompt},
-                            {"role": "user", "content": user_prompt_builder(state, self.available_tools)},
-                        ],
+                        system_prompt=self.system_prompt,
+                        user_prompt=user_prompt,
+                        output_model=AgentDecision,
+                        client=self.client,
+                        parser=self._parse_decision,
                         temperature=0,
                         max_output_tokens=900,
                     )
                 finally:
                     log_llm_key_usage_end(stage="agent_decision_loop", model=self.model)
-                text = self._extract_response_text(response)
-                if not text:
-                    continue
-                try:
-                    return self._parse_decision(text)
-                except (ValidationError, json.JSONDecodeError, ValueError, TypeError) as exc:
-                    preview = text.replace("\n", " ")[:220]
-                    self.logger(
-                        f"[agent-decision] parse_failed reason={type(exc).__name__} preview={json.dumps(preview, ensure_ascii=True)}"
-                    )
-                    continue
-            except ValidationError:
+            except (ValidationError, json.JSONDecodeError, ValueError, TypeError) as exc:
+                preview = str(exc).replace("\n", " ")[:220]
+                self.logger(
+                    f"[agent-decision] parse_failed reason={type(exc).__name__} preview={json.dumps(preview, ensure_ascii=True)}"
+                )
                 continue
             except Exception:
                 return None
         return None
-
-    @staticmethod
-    def _extract_response_text(response: Any) -> str:
-        text = (getattr(response, "output_text", None) or "").strip()
-        if text:
-            return text
-
-        output_items = getattr(response, "output", None)
-        if not isinstance(output_items, list):
-            return ""
-
-        fragments: list[str] = []
-        for item in output_items:
-            item_content = getattr(item, "content", None)
-            if not isinstance(item_content, list):
-                continue
-            for content_item in item_content:
-                candidate = getattr(content_item, "text", None)
-                if isinstance(candidate, str) and candidate.strip():
-                    fragments.append(candidate.strip())
-
-        return "\n".join(fragments).strip()
 
     @staticmethod
     def _parse_decision(output_text: str) -> AgentDecision:

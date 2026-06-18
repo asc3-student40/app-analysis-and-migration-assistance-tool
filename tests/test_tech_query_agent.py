@@ -8,6 +8,7 @@ from app.tools.support_tools import (
     get_minimum_version,
     get_unsupported_reason,
 )
+import pytest
 
 
 POLICY = {
@@ -357,3 +358,46 @@ def test_orchestrated_tool_failure_falls_back_in_loop(monkeypatch) -> None:
     result = agent.run("Java 17", POLICY)
 
     assert "Partial Recommendation" in result
+
+
+def test_tech_query_agent_constructs_pydantic_ai_handles(monkeypatch) -> None:
+    sentinels = [object(), object()]
+
+    def fake_build_agent_handle(**kwargs):
+        return sentinels.pop(0)
+
+    monkeypatch.setattr("app.agents.tech_query_agent.build_agent_handle", fake_build_agent_handle)
+
+    agent = _build_agent()
+
+    assert agent._query_parse_agent is not None
+    assert agent._orchestration_decision_agent is not None
+
+
+@pytest.mark.parametrize(
+    "failing_tool,query",
+    [
+        ("check_tech_support", "Java 17"),
+        ("get_minimum_version", "Java 17"),
+        ("compare_versions", "Java 17"),
+        ("generate_recommendation", "Java 17"),
+        ("get_unsupported_reason", "Struts"),
+        ("list_supported_technologies", "List supported technologies"),
+        ("list_unsupported_technologies", "List unsupported technologies"),
+    ],
+)
+def test_deterministic_has_fallback_for_each_tool_call(monkeypatch, failing_tool: str, query: str) -> None:
+    agent = _build_agent()
+    original_invoke = agent.tool_registry.invoke
+
+    def flaky_invoke(name, *args, **kwargs):
+        if name == failing_tool:
+            raise RuntimeError(f"forced failure for {name}")
+        return original_invoke(name, *args, **kwargs)
+
+    monkeypatch.setattr(agent.tool_registry, "invoke", flaky_invoke)
+
+    result = agent.run(query, POLICY)
+
+    assert isinstance(result, str)
+    assert result.strip()

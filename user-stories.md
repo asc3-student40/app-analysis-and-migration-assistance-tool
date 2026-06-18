@@ -9,6 +9,7 @@ This file reflects the implemented app behavior and keeps the backlog grouped in
 | S1-US-01 | Platform Engineer | Run a single FastAPI service that exposes all app capabilities | `GET /` returns `status`, `message`, and active `log_file` |
 | S1-US-02 | Operator | Capture startup/shutdown and runtime logs for troubleshooting | Runtime logging initializes on app lifespan start, closes on shutdown, and writes to `logs/app_run_*.log` with retention control |
 | S1-US-03 | API Consumer | Receive consistent HTTP errors from orchestrators | Endpoints map validation/missing-resource/runtime failures to 400/404/502 with actionable error details |
+| S1-US-04 | Reviewer | Open dashboard UI and inspect generated artifacts without stale cache | `GET /dashboard` serves no-cache HTML and `GET /dashboard/mock-results` lists available PDF/JSON/Markdown outputs |
 
 ## Session 2 - GitHub Ingestion and Tech Stack Extraction
 
@@ -39,7 +40,7 @@ This file reflects the implemented app behavior and keeps the backlog grouped in
 
 | ID | Role | Need | Acceptance Criteria |
 |----|------|------|---------------------|
-| S5-US-01 | AI Engineer | Run tool-driven agent loops with observable step traces | Agents use LLM tool-execution loops and emit step/action logs with request IDs |
+| S5-US-01 | AI Engineer | Run tool-driven agent loops with observable step traces | Agents are constructed with pydantic-ai and use guarded LLM tool-execution loops that emit step/action logs with request IDs |
 | S5-US-02 | Integrator | Invoke policy and orchestrator tools through MCP-style interface | MCP server supports `list_tools`, `call_tool`, stdio mode, and tool argument validation |
 | S5-US-03 | Decision Maker | Get a single combined assessment view | `GET /assessment/{team_name}` runs architecture + cloud-readiness in parallel and returns merged payload with captured logs |
 
@@ -62,3 +63,5 @@ The app currently defines and uses these key models in runtime flows:
 | `GET /tech-query` | S4-US-03, S5-US-01 |
 | `GET /app-cloud-readiness/{team_name}` | S4-US-01, S4-US-02 |
 | `GET /assessment/{team_name}` | S5-US-02, S5-US-03 |
+| `GET /dashboard` | S1-US-04 |
+| `GET /dashboard/mock-results` | S1-US-04 |

@@ -16,13 +16,15 @@ These instructions apply to autonomous agent work in this repository.
 ## Core Agent Responsibilities
 - RepositoryAnalysisAgent:
   - Produces a validated ArchitectureDoc payload from tech stack plus markdown docs.
-  - Uses an LLM tool-execution loop and must fail clearly when required synthesis output is missing or invalid.
+  - Uses pydantic-ai construction for synthesis and a guarded LLM tool-execution loop for orchestration decisions.
+  - Must fail clearly when required synthesis output is missing or invalid.
 - AppCloudReadinessAgent:
   - Performs deterministic per-technology evaluation against policy.
-  - Uses LLM for summary generation as a required stage and validates summary output against schema.
+  - Uses pydantic-ai construction for required LLM summary generation and validates summary output against schema.
   - Must fail clearly when summary generation cannot be produced as model-valid output after retry.
 - TechQueryAgent:
   - Supports deterministic baseline behavior and optional LLM-orchestrated flow.
+  - Uses pydantic-ai construction for LLM parse/orchestration paths.
   - Uses deterministic multi-technology comparison for disjunctive queries (for example, "A or B", "A vs B") to avoid unstable single-entity collapse.
   - Must always fall back safely to deterministic behavior on orchestration failures.
 
@@ -55,6 +57,8 @@ These instructions apply to autonomous agent work in this repository.
   - .venv\Scripts\python.exe -m pytest
 - For coverage checks run:
   - .venv\Scripts\python.exe -m pytest --cov=app --cov-report=term-missing
+- For ITC.003 execution records run:
+  - pytest tests/ -v --tb=short --junitxml=docs/test-results.xml
 - Any change in agents, orchestrators, tool registry, or endpoint behavior must include or update tests in tests/.
 - Prefer deterministic tests; when testing deterministic tech-query behavior, force OPENAI_API_KEY empty in test scope.
 

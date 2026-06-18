@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.agents.llm_execution import LLMToolExecutionLoop, make_trace_logger
+from app.agents.pydantic_ai_runtime import build_agent_handle, request_structured_output
 from app.config import resolve_openai_model, settings
 from app.logging.runtime_logger import log_llm_key_usage_end, log_llm_key_usage_start
 from app.mcp.tool_registry import ToolRegistry
@@ -44,6 +45,16 @@ class TechQueryAgent:
         self.client = client
         self.enable_llm_parse = enable_llm_parse
         self.request_id = request_id
+        self._query_parse_agent = build_agent_handle(
+            model=self.model,
+            system_prompt=PARSE_PROMPT,
+            output_type=TechQueryParseResult,
+        )
+        self._orchestration_decision_agent = build_agent_handle(
+            model=self.model,
+            system_prompt=ORCHESTRATION_PROMPT,
+            output_type=dict,
+        )
 
     def classify_intent(self, user_query: str) -> str:
         text = user_query.strip().lower()
@@ -293,12 +304,6 @@ class TechQueryAgent:
 
         intent, tech_name, queried_version = self._resolve_query(query, policy)
         client = self.client
-        if client is None:
-            try:
-                from openai import OpenAI
-            except ImportError:
-                return self._run_deterministic(user_query=user_query, policy=policy, logger=logger)
-            client = OpenAI(api_key=settings.OPENAI_API_KEY)
 
         available_tools = [
             "check_tech_support",
@@ -814,21 +819,17 @@ class TechQueryAgent:
                     configured_model=settings.AI_MODEL,
                 )
                 try:
-                    response = client.responses.create(
+                    return request_structured_output(
                         model=self.model,
-                        input=[
-                            {"role": "system", "content": PARSE_PROMPT},
-                            {"role": "user", "content": user_query},
-                        ],
+                        system_prompt=PARSE_PROMPT,
+                        user_prompt=user_query,
+                        output_model=TechQueryParseResult,
+                        client=client,
                         temperature=0,
                         max_output_tokens=200,
                     )
                 finally:
                     log_llm_key_usage_end(stage="tech_query_parse", model=self.model)
-                text = (getattr(response, "output_text", None) or "").strip()
-                if not text:
-                    continue
-                return self._parse_llm_result(text)
             except ValidationError:
                 continue
             except Exception:

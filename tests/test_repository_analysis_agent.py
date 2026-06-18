@@ -115,3 +115,62 @@ def test_repository_fallback_logs_guardrail_escalation(capsys) -> None:
 
     captured = capsys.readouterr()
     assert "[guardrail] stage=orchestration decision=escalate reason=nonconverged_analysis" in captured.out
+
+
+def test_repository_agent_constructs_pydantic_ai_handle(monkeypatch) -> None:
+    sentinel = object()
+
+    def fake_build_agent_handle(**kwargs):
+        assert kwargs["output_type"].__name__ == "ArchitectureDoc"
+        return sentinel
+
+    monkeypatch.setattr("app.agents.repository_analysis_agent.build_agent_handle", fake_build_agent_handle)
+
+    agent = RepositoryAnalysisAgent(client=FakeClient([]))
+
+    assert agent._architecture_synthesis_agent is sentinel
+
+
+def test_repository_recovers_missing_payload_after_final_answer(monkeypatch) -> None:
+    client = FakeClient(
+        [
+            '{"thought":"I am done","action":"final_answer","input":{}}',
+        ]
+    )
+    agent = RepositoryAnalysisAgent(client=client)
+
+    monkeypatch.setattr(
+        agent,
+        "_synthesize_architecture_payload",
+        lambda _client, _agent_input: ArchitectureDoc.model_validate_json(VALID_ARCHITECTURE_JSON).model_dump(),
+    )
+
+    result = agent.generate_architecture_document({"team": "example/team"}, ["docs"])
+
+    assert result.app_name == "ride-sharing-app"
+
+
+def test_repository_tool_call_error_recovers_via_tool_fallback(monkeypatch) -> None:
+    client = FakeClient(
+        [
+            '{"thought":"Need architecture synthesis","action":"synthesize_architecture","input":{}}',
+            '{"thought":"Done","action":"final_answer","input":{}}',
+        ]
+    )
+    agent = RepositoryAnalysisAgent(client=client)
+
+    calls = {"count": 0}
+    valid_payload = ArchitectureDoc.model_validate_json(VALID_ARCHITECTURE_JSON).model_dump()
+
+    def flaky_synthesis(_client, _agent_input):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise RuntimeError("transient synthesis failure")
+        return valid_payload
+
+    monkeypatch.setattr(agent, "_synthesize_architecture_payload", flaky_synthesis)
+
+    result = agent.generate_architecture_document({"team": "example/team"}, ["docs"])
+
+    assert result.app_name == "ride-sharing-app"
+    assert calls["count"] == 2

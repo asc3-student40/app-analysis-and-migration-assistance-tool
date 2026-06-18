@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import ValidationError
 
 from app.agents.llm_execution import LLMToolExecutionLoop, make_trace_logger
+from app.agents.pydantic_ai_runtime import build_agent_handle, request_structured_output
 from app.config import resolve_openai_model, settings
 from app.logging.runtime_logger import log_llm_key_usage_end, log_llm_key_usage_start
 from app.mcp.tool_registry import ToolRegistry
@@ -95,12 +96,17 @@ class RepositoryAnalysisAgent:
         self.model = model or resolve_openai_model("gpt-4.1-mini")
         self.client = client
         self.request_id = request_id
+        self._architecture_synthesis_agent = build_agent_handle(
+            model=self.model,
+            system_prompt=ARCHITECTURE_SYNTHESIS_PROMPT,
+            output_type=ArchitectureDoc,
+        )
 
     def generate_architecture_document(self, tech_stack: Dict[str, Any], docs: List[str]) -> ArchitectureDoc:
         logger = make_trace_logger("repository_analysis", self.request_id)
         logger("[agent-mode] mode=llm_orchestrated")
         agent_input = prepare_agent_input(tech_stack, docs)
-        client = self.client or self._create_client()
+        client = self.client
         tool_registry = ToolRegistry()
         tool_registry.register("synthesize_architecture", lambda _: self._synthesize_architecture_payload(client, agent_input))
 
@@ -121,7 +127,11 @@ class RepositoryAnalysisAgent:
 
         def dispatch_tool(action: str, action_input: dict[str, Any], current_state: dict[str, Any]) -> Any:
             _ = action_input
-            payload = tool_registry.invoke(action, current_state)
+            try:
+                payload = tool_registry.invoke(action, current_state)
+            except Exception as exc:  # noqa: BLE001
+                logger(f"[tool-fallback] tool={action} reason=tool_unavailable error={exc}")
+                payload = self._synthesize_architecture_payload(client, agent_input)
             current_state["architecture_payload"] = payload
             return {"result": "synthesized", "keys": sorted(payload.keys())}
 
@@ -135,10 +145,18 @@ class RepositoryAnalysisAgent:
         def finalize(current_state: dict[str, Any]) -> ArchitectureDoc:
             payload = current_state.get("architecture_payload")
             if not isinstance(payload, dict):
+                logger("[guardrail] stage=orchestration decision=recover reason=missing_payload_after_final_answer")
+                payload = self._synthesize_architecture_payload(client, agent_input)
+                current_state["architecture_payload"] = payload
+            if not isinstance(payload, dict):
                 raise RuntimeError("Repository architecture analysis failed: missing synthesized architecture payload.")
             return ArchitectureDoc.model_validate(payload)
 
         def fallback(_: dict[str, Any]) -> ArchitectureDoc:
+            if client is None:
+                logger("[guardrail] stage=orchestration decision=recover reason=nonconverged_analysis")
+                payload = self._synthesize_architecture_payload(client, agent_input)
+                return ArchitectureDoc.model_validate(payload)
             logger(
                 f"[guardrail] stage=orchestration decision=escalate reason=nonconverged_analysis mode={settings.GUARDRAIL_MODE}"
             )
@@ -171,10 +189,17 @@ class RepositoryAnalysisAgent:
             )
         except ValidationError as exc:
             raise RuntimeError(f"Repository architecture analysis failed: {exc}") from exc
+        except RuntimeError:
+            raise
         except Exception as exc:
             raise RuntimeError(f"Repository architecture analysis failed: {exc}") from exc
 
     def _synthesize_architecture_payload(self, client: Any, agent_input: Dict[str, Any]) -> Dict[str, Any]:
+        if client is None and not settings.OPENAI_API_KEY:
+            logger = make_trace_logger("repository_analysis", self.request_id)
+            logger("[agent-mode] mode=blocked reason=missing_openai_api_key")
+            raise RuntimeError("OPENAI_API_KEY is required for repository architecture analysis.")
+
         last_error: Exception | None = None
         for attempt in range(2):
             try:
@@ -184,24 +209,23 @@ class RepositoryAnalysisAgent:
                     configured_model=settings.AI_MODEL,
                 )
                 try:
-                    response = client.responses.create(
+                    architecture_doc = request_structured_output(
                         model=self.model,
-                        input=[
-                            {"role": "system", "content": ARCHITECTURE_SYNTHESIS_PROMPT},
-                            {"role": "user", "content": self._format_user_input(agent_input)},
-                        ],
+                        system_prompt=ARCHITECTURE_SYNTHESIS_PROMPT,
+                        user_prompt=self._format_user_input(agent_input),
+                        output_model=ArchitectureDoc,
+                        client=client,
                         temperature=0,
                         max_output_tokens=2500,
                     )
                 finally:
                     log_llm_key_usage_end(stage="repository_architecture_synthesis", model=self.model)
-
-                output_text = (getattr(response, "output_text", None) or "").strip()
-                if not output_text:
-                    raise RuntimeError("OpenAI returned no structured output.")
-
-                return ArchitectureDoc.model_validate_json(output_text).model_dump()
+                return architecture_doc.model_dump()
             except (ValidationError, RuntimeError) as exc:
+                last_error = exc
+                if attempt == 1:
+                    break
+            except Exception as exc:  # noqa: BLE001
                 last_error = exc
                 if attempt == 1:
                     break

@@ -254,3 +254,58 @@ def test_cloud_readiness_unknown_status_logs_guardrail_escalation(capsys) -> Non
     captured = capsys.readouterr()
     assert result["summary"]["overall_status"] == "NEEDS_ANALYSIS"
     assert "[guardrail] stage=policy decision=escalate reason=unknown_technology_detected" in captured.out
+
+
+def test_cloud_readiness_agent_constructs_pydantic_ai_handle(monkeypatch) -> None:
+    sentinel = object()
+
+    def fake_build_agent_handle(**kwargs):
+        assert kwargs["output_type"] is str
+        return sentinel
+
+    monkeypatch.setattr("app.agents.app_cloud_readiness_agent.build_agent_handle", fake_build_agent_handle)
+
+    agent = _build_agent()
+
+    assert agent._summary_agent is sentinel
+
+
+@pytest.mark.parametrize(
+    "failing_tool",
+    [
+        "check_tech_support",
+        "get_unsupported_reason",
+        "generate_recommendation",
+        "get_minimum_version",
+        "compare_versions",
+    ],
+)
+def test_cloud_readiness_has_fallback_for_each_tool_call(monkeypatch, failing_tool: str) -> None:
+    agent = _build_agent()
+    original_invoke = agent.tool_registry.invoke
+
+    def flaky_invoke(name, *args, **kwargs):
+        if name == failing_tool:
+            raise RuntimeError(f"forced failure for {name}")
+        return original_invoke(name, *args, **kwargs)
+
+    monkeypatch.setattr(agent.tool_registry, "invoke", flaky_invoke)
+
+    tech_stack = {
+        "team": "cloud-mins-demo/ride-sharing-app-team",
+        "results": [
+            {
+                "repo_name": "api",
+                "tech_stack": [
+                    {"name": "Java", "version": "17"},
+                    {"name": "COBOL", "version": None},
+                ],
+            }
+        ],
+    }
+
+    result = agent.evaluate_app(app_name="ride-sharing-app", tech_stack=tech_stack, policy=POLICY)
+
+    assert result["app_name"] == "ride-sharing-app"
+    assert isinstance(result["summary"], dict)
+    assert isinstance(result["repos"], list)

@@ -23,6 +23,7 @@ This repository includes:
 	- app_cloud_readiness_agent.py
 	- tech_query_agent.py
 	- llm_execution.py
+	- pydantic_ai_runtime.py
 - Orchestrators in app/pipeline/
 - MCP server and tool registry in app/mcp/
 - Runtime logging in app/logging/runtime_logger.py
@@ -36,6 +37,8 @@ Primary user-facing routes impacted by rollbacks:
 - GET /tech-query
 - GET /app-cloud-readiness/{team_name:path}
 - GET /assessment/{team_name:path}
+- GET /dashboard
+- GET /dashboard/mock-results
 
 ## 3. Rollback Triggers
 

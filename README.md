@@ -8,10 +8,19 @@ cloud readiness against policy, and answers natural-language technology policy q
 
 The app supports both deterministic and LLM-assisted agent flows. Deterministic policy comparison
 remains the baseline source of truth for per-technology readiness decisions and tech-query fallback
-behavior. LLM paths are used for repository architecture synthesis and cloud-readiness summary
-generation with typed Pydantic validation and guarded retries. For disjunctive multi-technology
+behavior. Agent construction uses pydantic-ai primitives while preserving current endpoint
+contracts and typed schema boundaries. LLM paths are used for repository architecture synthesis
+and cloud-readiness summary generation with typed Pydantic validation and guarded retries. For
+disjunctive multi-technology
 queries (for example, "A or B for cloud?"), tech-query applies a deterministic comparison guardrail
 to produce stable outputs even when LLM orchestration is enabled.
+
+The app also ships a dashboard UI entry route and static artifact serving for UI-first demos:
+
+- `GET /dashboard`
+- `GET /dashboard/mock-results`
+- `/dashboard-assets/*`
+- `/dashboard-output/*`
 
 ## Acceptance Criteria
 
@@ -22,6 +31,8 @@ to produce stable outputs even when LLM orchestration is enabled.
 - [ ] GET /tech-query returns clear recommendation text for supported, upgrade-required, unsupported, and unknown cases.
 - [ ] GET /tech-query returns stable deterministic comparison guidance for disjunctive multi-technology prompts (for example, "A or B" / "A vs B").
 - [ ] GET /assessment/{team_name} runs architecture and readiness in parallel and returns combined result with request_id and logs.
+- [ ] GET /dashboard serves dashboard HTML with no-cache headers.
+- [ ] GET /dashboard/mock-results returns discovered PDF/JSON/Markdown output artifacts for mock UI rendering.
 - [ ] Tool-driven agent flows enforce action/input guardrails, retry once on validation failures, and either fall back deterministically (tech-query) or fail clearly (analysis/readiness summary).
 - [ ] Runtime logging writes per-run log files under logs/ with startup/shutdown lifecycle markers.
 - [ ] Test suite passes with coverage reporting enabled.
@@ -34,7 +45,7 @@ AppAnalysisAndMigrationAssistanceTool2/
 ├── app/
 │   ├── main.py                    # FastAPI routes and app lifecycle
 │   ├── config.py                  # Environment-backed settings
-│   ├── agents/                    # Repository analysis, cloud readiness, tech query, LLM loop
+│   ├── agents/                    # Repository analysis, cloud readiness, tech query, LLM loop, pydantic-ai runtime helpers
 │   ├── extraction/                # Rule-based, LLM-based, and hybrid tech extraction
 │   ├── github/                    # GitHub API client and repository README service
 │   ├── mcp/                       # Local MCP-style server and tool registry
